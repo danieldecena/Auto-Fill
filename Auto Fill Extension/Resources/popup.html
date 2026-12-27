@@ -1,11 +1,39 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <link rel="stylesheet" href="popup.css">
-    <script type="module" src="popup.js"></script>
+<meta charset="utf-8">
+<title>Fill Anything</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#0000001f, #ffffff26); --quiet: light-dark(#5f6368, #a2a6ad); --accent: light-dark(#1f6feb, #2f7bf0); }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 320px; font: 13px/1.4 -apple-system, system-ui, sans-serif; }
+  header { padding: 12px; border-bottom: 1px solid var(--line); }
+  button { font: inherit; color: inherit; }
+  #fill { width: 100%; padding: 8px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; }
+  #fill:active { filter: brightness(.9); }
+  #status { margin: 8px 0 0; color: var(--quiet); }
+  #status:empty { display: none; }
+  ul { list-style: none; margin: 0; padding: 6px; max-height: 380px; overflow-y: auto; }
+  li button { display: flex; gap: 12px; justify-content: space-between; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; text-align: left; }
+  li button:hover:enabled { background: light-dark(#0000000f, #ffffff1a); }
+  li button:disabled { opacity: .5; }
+  .label { flex: none; max-width: 45%; }
+  .value { color: var(--quiet); }
+  .label, .value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  footer { padding: 6px; border-top: 1px solid var(--line); }
+  footer button { width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; text-align: left; }
+  footer button:hover { background: light-dark(#0000000f, #ffffff1a); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+</style>
 </head>
 <body>
-    <strong>Hello World!</strong>
+  <header>
+    <button id="fill">Fill page</button>
+    <p id="status" role="status"></p>
+  </header>
+  <ul id="entries" aria-label="Entries"></ul>
+  <footer><button id="edit">Edit entries...</button></footer>
+  <script src="defaults.js"></script>
+  <script src="popup.js"></script>
 </body>
 </html>

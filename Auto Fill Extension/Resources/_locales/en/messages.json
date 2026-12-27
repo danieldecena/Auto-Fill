@@ -1,10 +1,10 @@
 {
     "extension_name": {
-        "message": "Auto Fill Extension",
+        "message": "Fill Anything",
         "description": "The display name for the extension."
     },
     "extension_description": {
-        "message": "This is Auto Fill Extension. You should tell us what your extension does here.",
+        "message": "Fills form fields from entries you save. Everything stays on this Mac.",
         "description": "Description of what the extension does."
     }
 }
