@@ -8,6 +8,9 @@
 - From the real toolbar in Safari (21:10 on 2026-12-26): Fill page filled every matching field that
   had a saved value on the page itself, left existing text alone, and submitted nothing.
 - The app builds, is signed, is installed in `~/Applications`, and is registered with Safari.
+- 2026-12-27: reinstalled from `46a5606` (the installed copy was older than the code); installed
+  scripts match the repo byte for byte. Harness: 72 of 72 in the built-in browser. In a background
+  Safari tab it stayed on "Running..." with an empty console, likely timer throttling (not confirmed).
 
 ## Known broken
 
