@@ -36,13 +36,19 @@ async function answerFrom(func, args, frameIds) {
   throw new Error("The page never answered.");
 }
 
+let busy = false;
+
 async function attempt(work) {
+  if (busy) return;
+  busy = true;
   try {
     status.textContent = "Filling...";
     status.textContent = await work();
   } catch (error) {
     console.error(error);
     status.textContent = "Can't reach this page. Check that Fill Anything is allowed on this website in Safari Settings, Extensions.";
+  } finally {
+    busy = false;
   }
 }
 

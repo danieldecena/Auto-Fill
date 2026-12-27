@@ -12,17 +12,17 @@
   scripts match the repo byte for byte. Harness: 72 of 72 in the built-in browser. In a background
   Safari tab it stayed on "Running..." with an empty console, likely timer throttling (not confirmed).
 
-- 2026-12-27, learning: 24 of 24 matching tests and 82 of 82 harness checks in Chromium. From the real
+- 2026-12-27, learning: 24 of 24 matching tests and 83 of 83 harness checks in Chromium. From the real
   toolbar in Safari Technology Preview: a pick is learned, Undo forgets it, and Fill page uses it.
-- 2026-12-27, blocked frames: with one on the page the popup waited a minute, said it could not reach
-  the page, and lost the missed questions. Fixed; the same change finished in 7.6 seconds in
-  Technology Preview. Not yet installed.
+- 2026-12-27, blocked frames: installed from `8482e8f`. From the real toolbar in Safari 27.3, Fill page
+  finished in 9 seconds on `test/form.html` and kept the missed questions. Entries survived the
+  install and a restart in all four browser profiles.
 
 ## Known broken
 
 ## Next Up
 
-- Install the blocked-frame fix and check "Couldn't fill" from the real toolbar.
+- Next install: picks up the double-press fix (a quick double press counted missed questions twice).
 - Confirm the embedded-form fix and one entry click from the real toolbar.
 - See `TASKS.md`.
 

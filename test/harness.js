@@ -105,7 +105,8 @@ async function run() {
   await finished(popup);
   check("no field clicked yet", status(popup), "Click a field on the page first, then pick an entry.");
 
-  // Fill page.
+  // Fill page, pressed twice in a row.
+  popup.getElementById("fill").click();
   popup.getElementById("fill").click();
   await finished(popup);
   window.fillStatus = status(popup);
@@ -121,6 +122,8 @@ async function run() {
   const missed = () => (store.missed || []).map((m) => m.question);
   check("unanswered questions are kept", missed(),
     ["City, State", "Middle name", "How did you hear about our website?", "Address line 2"]);
+
+  check("a double press counts each question once", store.missed.map((m) => m.count), [1, 1, 1, 1]);
 
   popup.getElementById("fill").click();
   await finished(popup);
