@@ -168,7 +168,8 @@ globalThis.FillMatcher ??= (() => {
     const wanted = tokens(value).join(" ");
     if (!wanted) return -1;
     const forms = SAME.find((group) => group.includes(wanted)) || [wanted];
-    const texts = options.map((o) => tokens(o.text).join(" "));
+    // Country lists often carry a dialling code: "United States +1".
+    const texts = options.map((o) => tokens(o.text.replace(/\(?\+\d[\d\s-]*\)?\s*$/, "")).join(" "));
     const exact = texts.findIndex((t) => forms.includes(t));
     if (exact >= 0) return exact;
     const byValue = options.findIndex((o) => !/^\d*$/.test(o.value) && forms.includes(tokens(o.value).join(" ")));

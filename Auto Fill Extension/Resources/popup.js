@@ -17,8 +17,20 @@ async function inPage(func, args = [], frameIds) {
   return browser.scripting.executeScript({ target, func, args });
 }
 
+// Starts work in the page, then waits for every frame's answer.
+async function answerFrom(func, args, frameIds) {
+  await inPage(func, args, frameIds);
+  for (const end = Date.now() + 60000; Date.now() < end;) {
+    const frames = await inPage(() => globalThis.fillAnything.answer(), [], frameIds);
+    if (frames.every(({ result }) => result)) return frames;
+    await new Promise((done) => setTimeout(done, 150));
+  }
+  throw new Error("The page never answered.");
+}
+
 async function attempt(work) {
   try {
+    status.textContent = "Filling...";
     status.textContent = await work();
   } catch (error) {
     console.error(error);
@@ -35,7 +47,7 @@ function summary({ filled, already, left }) {
 }
 
 async function fillPage(entries) {
-  const frames = await inPage((all) => globalThis.fillAnything.fillPage(all), [entries]);
+  const frames = await answerFrom((all) => globalThis.fillAnything.fillPage(all), [entries]);
   const total = { filled: 0, already: 0, left: 0 };
   for (const { result } of frames) {
     for (const key in total) total[key] += result?.[key] ?? 0;
@@ -47,9 +59,10 @@ async function insert(entry) {
   const frames = await inPage(() => globalThis.fillAnything.lastClickedAt());
   const latest = frames.reduce((a, b) => ((b.result ?? 0) > (a.result ?? 0) ? b : a));
   if (!latest.result) return PROBLEMS.none();
-  const [{ result }] = await inPage((value) => globalThis.fillAnything.insert(value), [entry.value], [latest.frameId]);
-  if (result !== "ok") return PROBLEMS[result](entry);
+  const [{ result }] = await answerFrom((value) => globalThis.fillAnything.insert(value), [entry.value], [latest.frameId]);
+  if (result in PROBLEMS) return PROBLEMS[result](entry);
   window.close();
+  if (result === "typed") return "Typed it in. Pick a choice from the list.";
   return `Put in ${entry.label}.`;
 }
 

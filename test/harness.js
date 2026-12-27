@@ -60,11 +60,16 @@ function inputsIn(root) {
     ...(el.hasAttribute("data-expect") ? [el] : []), ...(el.shadowRoot ? inputsIn(el.shadowRoot) : [])]);
 }
 function held(el) {
+  if (el.matches(".list")) return el.querySelector(".shown").textContent.replace("Select...", "") + el.querySelector("input").value;
+  if (el.matches(".opener")) return el.textContent;
   if (el.type === "radio" || el.type === "checkbox") return el.checked ? "on" : "off";
   return el.isContentEditable ? el.textContent : el.value;
 }
 const entryButton = (popup, label) => [...popup.querySelectorAll("#entries button")].find((b) => b.querySelector(".label").textContent === label);
 const status = (popup) => popup.getElementById("status").textContent;
+async function finished(popup) {
+  do await wait(); while (status(popup) === "Filling...");
+}
 
 async function run() {
   const page = frame("page").contentDocument;
@@ -94,16 +99,16 @@ async function run() {
   // An entry clicked before any field was.
   popup = await open("popup", "popup.html");
   entryButton(popup, "Email").click();
-  await wait();
+  await finished(popup);
   check("no field clicked yet", status(popup), "Click a field on the page first, then pick an entry.");
 
   // Fill page.
   popup.getElementById("fill").click();
-  await wait(200);
+  await finished(popup);
   window.fillStatus = status(popup);
   for (const doc of formDocuments()) {
     for (const el of inputsIn(doc)) {
-      const name = el.closest("label")?.textContent.trim().slice(0, 40) || el.outerHTML.slice(0, 70);
+      const name = el.dataset.label || el.closest("label")?.textContent.trim().slice(0, 40) || el.outerHTML.slice(0, 70);
       check(`${name}`, held(el), el.dataset.expect);
     }
   }
@@ -111,7 +116,7 @@ async function run() {
   check("nothing submitted, no button or link clicked", [page.getElementById("submits").textContent, page.getElementById("clicks").textContent], ["0", "0"]);
 
   popup.getElementById("fill").click();
-  await wait(200);
+  await finished(popup);
   check("a second Fill page fills nothing new", status(popup).startsWith("Filled 0."), true);
 
   // Clicking an entry into the last clicked field.
@@ -119,7 +124,7 @@ async function run() {
     el.focus();
     el.click();
     entryButton(popup, label).click();
-    await wait();
+    await finished(popup);
     return [held(el), status(popup)];
   }
   const unsure = page.getElementById("unsure");
@@ -132,6 +137,12 @@ async function run() {
   chosen.selectedIndex = 1;
   check("dropdown you chose is left alone", (await clickInto(chosen, "Country"))[1], "That field already has something in it.");
   check("value with no matching choice", (await clickInto(page.querySelector('select[data-expect="WA"]'), "Email"))[1], "That field already has something in it.");
+  const lists = page.querySelectorAll(".list");
+  const listInput = (i) => lists[i].querySelector("input");
+  await clickInto(listInput(0), "City");
+  check("a list that already has a choice is left alone", [held(lists[0]), status(popup)], ["United States+1", "That field already has something in it."]);
+  await clickInto(listInput(3), "City");
+  check("a value the list does not offer stays typed for you to pick", [held(lists[3]), status(popup)], ["Seattle", "Typed it in. Pick a choice from the list."]);
   const inner = page.getElementById("inner");
   inner.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
   const innerInput = inner.contentDocument.querySelector("input");

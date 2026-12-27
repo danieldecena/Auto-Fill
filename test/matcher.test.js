@@ -28,6 +28,7 @@ test("plain labels find their entry", () => {
     ["Street Address", "Street"],
     ["Address line 1", "Street"],
     ["Location (City)", "City"],
+    ["Current location", "City"],
     ["What city do you live in?", "City"],
     ["State / Province", "State"],
     ["Zip / Postal Code", "ZIP"],
@@ -53,7 +54,7 @@ test("anything unsure stays blank", () => {
     "Address line 2", "Address 2", "Apartment", "Company website", "Company size",
     "Country code", "Phone number country code", "Phone extension", "Work phone",
     "Emergency contact phone number", "Reference email address", "Manager's name",
-    "Previous employer", "City of birth", "Country of citizenship",
+    "Previous employer", "City of birth", "Preferred work location", "Country of citizenship",
     "How did you hear about our website?", "Please state your reason for applying",
     "Do you have a LinkedIn account?", "Search", "Hotel", "Message", ""
   ]) {
@@ -176,6 +177,7 @@ test("dropdown options", () => {
   assert.equal(pick("Yes", ["No", "Yes, I am authorized"]), 1);
   assert.equal(pick("Yes", ["Yes, now", "Yes, later"]), -1);
   assert.equal(pick("Canada", [["Kanada", "canada"], ["USA", "usa"]]), 0);
+  assert.equal(pick("USA", ["United States Minor Outlying Islands+1", "United States+1", "Uruguay+598"]), 1);
   assert.equal(pick("Mars", ["Canada", "USA"]), -1);
 });
 

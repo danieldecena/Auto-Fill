@@ -5,6 +5,9 @@ globalThis.fillAnything ??= (() => {
   const TEXT_TYPES = new Set(["text", "email", "tel", "url", "number", "search", "password"]);
   const CONTROLS = "input, select, textarea, button, script, style, [contenteditable]";
   const LONGEST_NEARBY = 200;
+  // A list the site draws itself: a type-ahead box, or a button that opens choices.
+  const OWN_LIST = '[role="combobox"], button[aria-haspopup="listbox"]';
+  const UNCHOSEN = /^\W*$|^\W*(select|choose|pick|please|none selected|search|type|start typing|enter)\b/i;
 
   // Safari does not run extensions inside embedded frames that have no address of their own
   // (about:blank, about:srcdoc). The page around them handles those, so if this copy does find
@@ -21,6 +24,7 @@ globalThis.fillAnything ??= (() => {
   // --- Finding fields ---
 
   function kindOf(el) {
+    if (el.matches(OWN_LIST)) return "list";
     if (el.localName === "textarea") return "text";
     if (el.localName === "select") return el.multiple ? null : "select";
     if (el.localName === "input") {
@@ -112,6 +116,12 @@ globalThis.fillAnything ??= (() => {
 
   const choiceText = (el) => labelOf(el) || el.getAttribute("aria-label") || textAfter(el);
 
+  // "Start typing..." says how to use the box, not what goes in it.
+  function hintOf(el) {
+    const hint = el.placeholder || el.getAttribute("aria-placeholder") || el.getAttribute("data-placeholder") || "";
+    return /^\W*(start typing|type( here)?|search|select( one)?|choose( one)?)\W*$/i.test(hint) ? "" : hint;
+  }
+
   function describe(el) {
     const isChoice = el.type === "checkbox";
     return {
@@ -119,7 +129,7 @@ globalThis.fillAnything ??= (() => {
       autocomplete: el.getAttribute("autocomplete"),
       label: isChoice ? choiceText(el) : labelOf(el),
       ariaLabel: el.getAttribute("aria-label"),
-      placeholder: el.placeholder || el.getAttribute("aria-placeholder") || el.getAttribute("data-placeholder"),
+      placeholder: hintOf(el),
       name: el.getAttribute("name"),
       id: el.id,
       nearby: isChoice ? "" : textBefore(el),
@@ -149,13 +159,27 @@ globalThis.fillAnything ??= (() => {
 
   function isPlaceholderChosen(select) {
     const option = select.selectedOptions[0];
-    return !option || option.disabled || option.value === "" ||
-      /^\W*$|^\W*(select|choose|pick|please|none selected)\b/i.test(option.text);
+    return !option || option.disabled || option.value === "" || UNCHOSEN.test(option.text);
+  }
+
+  // What a site-drawn list shows as chosen. Often that sits beside the box instead of in it.
+  function shownIn(list) {
+    if (list.localName !== "input") return list.hasAttribute("data-placeholder") ? "" : textOf(list);
+    if (list.value) return list.value;
+    let box = list.parentElement;
+    for (let level = 0; level < 3 && box && !box.matches("label, form"); level++, box = box.parentElement) {
+      if (box.querySelectorAll('input:not([type="hidden"]), select, textarea, label').length > 1) break;
+      if (box.querySelector("label")) break;
+      const text = textOf(box);
+      if (text) return text;
+    }
+    return "";
   }
 
   function isEmpty(el, kind) {
     if (kind === "text") return el.value === "";
     if (kind === "select") return isPlaceholderChosen(el);
+    if (kind === "list") return UNCHOSEN.test(shownIn(el));
     if (kind === "radio") return !groupOf(el).some((r) => r.checked);
     if (kind === "checkbox") return !el.checked;
     return editableText(el) === "";
@@ -168,12 +192,16 @@ globalThis.fillAnything ??= (() => {
     el.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  function setText(el, text) {
-    if (el.maxLength > 0 && text.length > el.maxLength) return false;
-    // The prototype's setter, so sites that watch the field (React and similar) notice the change.
+  // Uses the prototype's setter, so sites that watch the field (React and similar) notice the change.
+  function setValue(el, text) {
     const { HTMLTextAreaElement, HTMLInputElement } = el.ownerDocument.defaultView;
     const proto = (el.localName === "textarea" ? HTMLTextAreaElement : HTMLInputElement).prototype;
     Object.getOwnPropertyDescriptor(proto, "value").set.call(el, text);
+  }
+
+  function setText(el, text) {
+    if (el.maxLength > 0 && text.length > el.maxLength) return false;
+    setValue(el, text);
     announce(el);
     return el.value !== "";
   }
@@ -223,6 +251,94 @@ globalThis.fillAnything ??= (() => {
     return el.textContent !== before;
   }
 
+  // --- Lists the site draws itself ---
+
+  async function until(check, ms) {
+    for (const end = Date.now() + ms; ;) {
+      const found = check();
+      if (found || Date.now() > end) return found;
+      await new Promise((done) => setTimeout(done, 40));
+    }
+  }
+
+  // While the popup is open the page is not the active window, and Safari may then move the focus
+  // without telling the page. Tell it ourselves in that case.
+  function moveFocus(el, on) {
+    const [name, bubbling] = on ? ["focus", "focusin"] : ["blur", "focusout"];
+    let told = false;
+    const hear = () => { told = true; };
+    el.addEventListener(name, hear);
+    if (on) el.focus({ preventScroll: true });
+    else el.blur();
+    el.removeEventListener(name, hear);
+    if (told) return;
+    el.dispatchEvent(new FocusEvent(name, { composed: true }));
+    el.dispatchEvent(new FocusEvent(bubbling, { bubbles: true, composed: true }));
+  }
+
+  // A whole mouse click. Sites differ on which part of it opens the list.
+  function press(el) {
+    const how = { bubbles: true, cancelable: true, composed: true, button: 0 };
+    const pointer = { ...how, pointerId: 1, pointerType: "mouse", isPrimary: true };
+    el.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
+    el.dispatchEvent(new MouseEvent("mousedown", { ...how, buttons: 1, detail: 1 }));
+    el.dispatchEvent(new PointerEvent("pointerup", pointer));
+    el.dispatchEvent(new MouseEvent("mouseup", { ...how, detail: 1 }));
+    el.dispatchEvent(new MouseEvent("click", { ...how, detail: 1 }));
+  }
+
+  function pressDown(el) {
+    const how = { key: "ArrowDown", code: "ArrowDown", keyCode: 40, bubbles: true, cancelable: true, composed: true };
+    el.dispatchEvent(new KeyboardEvent("keydown", how));
+    el.dispatchEvent(new KeyboardEvent("keyup", how));
+  }
+
+  // Opens the list, picks the choice that means the same as the value, and reports ok or nofit.
+  // With keepText, a value that matches no choice stays typed in the box and the answer is "typed".
+  async function pickFromList(el, value, keepText) {
+    const page = el.ownerDocument;
+    const openLists = () => [...page.querySelectorAll('[role="listbox"]')].filter((l) => l.checkVisibility());
+    const others = new Set(openLists());
+    const choices = () => {
+      const ids = `${el.getAttribute("aria-controls") || ""} ${el.getAttribute("aria-owns") || ""}`.split(/\s+/);
+      const own = ids.map((id) => id && el.getRootNode().getElementById(id)).filter(Boolean);
+      return (own.length ? own : openLists().filter((l) => !others.has(l)))
+        .flatMap((l) => [...l.querySelectorAll('[role="option"]')])
+        .filter((o) => o.getAttribute("aria-disabled") !== "true" && o.checkVisibility());
+    };
+    const match = () => {
+      const all = choices();
+      return all[matchOption(value, all.map((o) => ({ text: textOf(o), value: o.getAttribute("data-value") || "" })))];
+    };
+
+    moveFocus(el, true);
+    if (!choices().length) press(el);
+    if (!(await until(() => choices().length, 400))) {
+      pressDown(el);
+      await until(() => choices().length, 300);
+    }
+    let choice = match();
+    const canType = el.localName === "input" && !el.readOnly;
+    if (!choice && canType) {
+      setValue(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+      choice = await until(match, 2000);
+    }
+    if (choice) {
+      press(choice);
+      const stuck = await until(() => !isEmpty(el, "list"), 500);
+      moveFocus(el, false);
+      return stuck ? "ok" : "nofit";
+    }
+    if (canType && keepText) return "typed";
+    if (canType) {
+      setValue(el, "");
+      el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    }
+    moveFocus(el, false);
+    return "nofit";
+  }
+
   function put(el, kind, value) {
     if (kind === "text") return setText(el, value);
     if (kind === "select") return setSelect(el, value);
@@ -232,13 +348,13 @@ globalThis.fillAnything ??= (() => {
   }
 
   // Some pages submit themselves when a field changes. Nothing may be submitted while we work.
-  function withoutSubmitting(fields, work) {
+  async function withoutSubmitting(fields, work) {
     const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
     const windows = new Set([window, ...fields.map((el) => el.ownerDocument.defaultView)]);
     windows.forEach((w) => w.addEventListener("submit", stop, true));
     filling = true;
     try {
-      return work();
+      return await work();
     } finally {
       filling = false;
       windows.forEach((w) => w.removeEventListener("submit", stop, true));
@@ -247,25 +363,23 @@ globalThis.fillAnything ??= (() => {
 
   // --- What the popup calls ---
 
-  function fillPage(entries) {
+  async function fillAll(entries) {
     const count = { filled: 0, already: 0, left: 0 };
     if (embedded || innerWidth < 3 || innerHeight < 3) return count;
     const done = new Set();
     const fields = allFields(document);
-    return withoutSubmitting(fields, () => {
+    return withoutSubmitting(fields, async () => {
       for (const el of fields) {
         const kind = kindOf(el);
-        if (!kind || done.has(el) || isLocked(el) || !isReachable(el)) continue;
+        if (!kind || !el.isConnected || done.has(el) || isLocked(el) || !isReachable(el)) continue;
         if (kind === "radio") groupOf(el).forEach((r) => done.add(r));
         const field = kind === "radio" ? describeGroup(groupOf(el)) : describe(el);
         if (isForbidden(field)) continue;
 
         const entry = matchField(field, entries);
-        // Type-ahead boxes only accept a choice from their own list, so typed text may not count.
-        const picksFromList = kind === "text" && el.getAttribute("role") === "combobox";
         if (!isEmpty(el, kind)) {
           if (entry) count.already++;
-        } else if (entry && !picksFromList && put(el, kind, entry.value)) {
+        } else if (entry && (kind === "list" ? (await pickFromList(el, entry.value)) === "ok" : put(el, kind, entry.value))) {
           count.filled++;
         } else if (kind !== "checkbox") {
           count.left++;
@@ -275,14 +389,15 @@ globalThis.fillAnything ??= (() => {
     });
   }
 
-  // ok, none (no field clicked), blocked (never-fill), taken (already has something), nofit
-  function insert(value) {
+  // ok, none (no field clicked), blocked (never-fill), taken (already has something), nofit, typed
+  async function insertInto(value) {
     const kind = last?.isConnected && kindOf(last);
     if (!kind || !isReachable(last)) return "none";
     const field = kind === "radio" ? describeGroup(groupOf(last)) : describe(last);
     if (isLocked(last) || isForbidden(field)) return "blocked";
 
-    return withoutSubmitting([last], () => {
+    return withoutSubmitting([last], async () => {
+      if (kind === "list") return isEmpty(last, kind) ? pickFromList(last, value, true) : "taken";
       if (kind === "text" && last.value !== "") {
         const at = last.selectionEnd;
         if (at === null) return "taken";
@@ -322,5 +437,18 @@ globalThis.fillAnything ??= (() => {
   }
   if (!embedded) watch(document);
 
-  return { fillPage, insert, lastClickedAt: () => (last?.isConnected ? lastAt : 0) };
+  // Picking from lists takes a moment, so the popup starts the work and then asks for the answer.
+  let answer = null;
+  function start(work, ifBroken) {
+    if (filling) return;
+    answer = null;
+    work().catch((error) => { console.error(error); return ifBroken; }).then((result) => { answer = result; });
+  }
+
+  return {
+    fillPage: (entries) => start(() => fillAll(entries), { filled: 0, already: 0, left: 0 }),
+    insert: (value) => start(() => insertInto(value), "nofit"),
+    answer: () => answer,
+    lastClickedAt: () => (last?.isConnected ? lastAt : 0)
+  };
 })();

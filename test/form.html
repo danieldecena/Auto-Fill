@@ -41,6 +41,16 @@
     <li><input type="radio" name="visa" id="v2" data-expect="on"><label for="v2">No</label></li></ul></div>
   <p><label><input type="checkbox" data-expect="on"> Open to remote work</label></p>
   <p id="shadow"></p>
+  <!-- Lists the site draws itself. data-list: choices, data-opens: which part of a click opens it,
+       data-late: the choices only arrive after typing. -->
+  <div class="list" data-label="Country" data-opens="mouseup" data-expect="United States+1"
+    data-list="Afghanistan+93|United States Minor Outlying Islands+1|United States+1"></div>
+  <div class="list" data-label="Are you legally authorized to work in the United States?" data-opens="mousedown" data-expect="Yes" data-list="Yes|No"></div>
+  <div class="list" data-label="Location (City)" data-opens="keydown" data-late data-expect="Seattle, Washington, United States"
+    data-list="Seattle, Washington, United States|Tacoma, Washington, United States"></div>
+  <div><label for="missing">Location</label><div><input placeholder="Start typing..." data-expect="Seattle"></div></div>
+  <p><span id="bl">State</span> <button type="button" class="opener" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="bl"
+    data-expect="Washington" data-list="Oregon|Washington">Select one</button></p>
 
   <h2>Already has something</h2>
   <p><label>City <input value="Tacoma" data-expect="Tacoma"></label></p>
@@ -55,6 +65,7 @@
   <p><label>How did you hear about our website? <input data-expect=""></label></p>
   <p><label>Address line 2 <input data-expect=""></label></p>
   <p><label>ZIP <input maxlength="3" data-expect=""></label></p>
+  <div class="list" data-label="State" data-opens="mouseup" data-expect="" data-list="Alberta|Ontario"></div>
   <p><label>City <input role="combobox" aria-autocomplete="list" data-expect=""></label></p>
   <p><label><input type="checkbox" data-expect="off"> I agree to the terms</label></p>
   <p><label>Country <select data-expect="mx"><option value="mx">Mexico</option><option value="us">United States</option></select></label></p>
@@ -89,9 +100,49 @@
   const bump = (id) => (e) => { e.preventDefault(); document.getElementById(id).textContent++; };
   const form = document.getElementById("form");
   form.addEventListener("submit", bump("submits"));
-  document.querySelectorAll("button, a").forEach((el) => el.addEventListener("click", bump("clicks")));
+  document.querySelectorAll("button:not(.opener), a").forEach((el) => el.addEventListener("click", bump("clicks")));
   // Some sites submit as soon as a choice changes.
   form.auth[0].addEventListener("change", () => form.requestSubmit());
+
+  function showList(owner, box, choices, choose) {
+    const list = document.createElement("div");
+    list.setAttribute("role", "listbox");
+    list.id = `list-${Math.random().toString(36).slice(2)}`;
+    list.append(...choices.map((text) => {
+      const option = document.createElement("div");
+      option.setAttribute("role", "option");
+      option.textContent = text;
+      option.addEventListener("click", (e) => { e.stopPropagation(); choose(text); });
+      return option;
+    }));
+    box.append(list);
+    owner.setAttribute("aria-controls", list.id);
+    owner.setAttribute("aria-expanded", "true");
+  }
+  function hideList(owner) {
+    document.getElementById(owner.getAttribute("aria-controls"))?.remove();
+    owner.removeAttribute("aria-controls");
+    owner.setAttribute("aria-expanded", "false");
+  }
+  // Like the lists on Greenhouse: the choice shows beside the box, and the box itself is cleared.
+  document.querySelectorAll(".list").forEach((box, i) => {
+    box.innerHTML = `<label for="l${i}"></label><div class="shell"><div><span class="shown">Select...</span><input id="l${i}" role="combobox" aria-autocomplete="list" aria-expanded="false"></div></div>`;
+    box.querySelector("label").textContent = box.dataset.label;
+    const input = box.querySelector("input");
+    const all = box.dataset.list.split("|");
+    const show = (choices) => { hideList(input); showList(input, box, choices, (text) => { box.querySelector(".shown").textContent = text; input.value = ""; hideList(input); }); };
+    if (!("late" in box.dataset)) input.addEventListener(box.dataset.opens, () => show(all));
+    input.addEventListener("input", () => {
+      hideList(input);
+      const typed = input.value.toLowerCase();
+      if (typed) setTimeout(() => show(all.filter((t) => t.toLowerCase().includes(typed))), "late" in box.dataset ? 600 : 0);
+    });
+    input.addEventListener("focusout", () => hideList(input));
+  });
+  document.querySelectorAll(".opener").forEach((button) => button.addEventListener("click", () => {
+    if (button.getAttribute("aria-expanded") === "true") return hideList(button);
+    showList(button, button.parentElement, button.dataset.list.split("|"), (text) => { button.textContent = text; hideList(button); });
+  }));
 
   document.getElementById("shadow").attachShadow({ mode: "open" }).innerHTML =
     '<label>ZIP code <input data-expect="98101"></label>';
