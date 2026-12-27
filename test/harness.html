@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fill Anything page check</title>
+<!--
+  Runs the real popup and settings page against form.html with a stand-in for Safari's extension
+  functions. Serve the project folder and open /test/harness.html; results appear at the top.
+-->
+<style>
+  body { font: 13px/1.5 -apple-system, sans-serif; margin: 16px; }
+  .bad { color: #c00; }
+  .frames { display: flex; gap: 12px; align-items: flex-start; }
+  iframe { border: 1px solid #999; }
+</style>
+</head>
+<body>
+<h1 id="verdict">Running...</h1>
+<ul id="results"></ul>
+<div class="frames">
+  <iframe id="page" src="form.html" width="620" height="900" title="Form"></iframe>
+  <iframe id="popup" width="322" height="560" title="Popup"></iframe>
+</div>
+<iframe id="options" width="960" height="760" title="Settings"></iframe>
+<script src="harness.js"></script>
+</body>
+</html>

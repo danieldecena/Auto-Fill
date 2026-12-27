@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fill Anything test form</title>
+<!--
+  data-expect is what the field must hold after Fill page. "" means it must stay empty.
+  Radios and checkboxes use data-expect="on" or "off".
+-->
+<style>
+  body { font: 14px/1.5 -apple-system, sans-serif; max-width: 640px; margin: 24px auto; padding: 0 16px; }
+  form > p, form > div, fieldset { margin: 0 0 12px; }
+  [contenteditable] { border: 1px solid #999; padding: 6px; min-height: 20px; }
+  .offscreen { position: absolute; left: -9999px; }
+</style>
+</head>
+<body>
+<h1>Test form</h1>
+<p>Submitted: <b id="submits">0</b>. Buttons or links clicked: <b id="clicks">0</b>.</p>
+<form id="form" action="about:blank">
+  <h2>Should be filled</h2>
+  <p><label>First name * <input data-expect="Ada"></label></p>
+  <p><label for="ln">Last Name</label> <input id="ln" data-expect="Lovelace"></p>
+  <p><input autocomplete="email" name="q17" data-expect="ada@example.com"></p>
+  <p><input type="email" aria-label="Confirm email" data-expect="ada@example.com"></p>
+  <p><input type="tel" placeholder="Mobile number" data-expect="555-010-1234"></p>
+  <p><input name="address1" data-expect="12 Analytical Way"></p>
+  <p><input id="job_application_city" data-expect="Seattle"></p>
+  <div><div>Current company</div><div><input name="field_99" data-expect="Engine Co"></div></div>
+  <p><label>State <select data-expect="WA"><option value="">Select...</option><option>CA</option><option>WA</option></select></label></p>
+  <p><label>Country <select data-expect="us"><option value="0">Please choose</option><option value="ca">Canada</option><option value="us">United States of America</option></select></label></p>
+  <p><label>Tell us your personal website <textarea data-expect="https://example.com"></textarea></label></p>
+  <p><label>Personal website <textarea data-expect="https://example.com"></textarea></label></p>
+  <p><span id="jt">Job title</span></p><div contenteditable="true" role="textbox" aria-labelledby="jt" data-expect="Analyst"></div>
+  <p><label>LinkedIn <input id="react" data-expect="linkedin.com/in/ada"></label></p>
+  <fieldset><legend>Are you legally authorized to work in the United States?</legend>
+    <label><input type="radio" name="auth" value="1" data-expect="on"> Yes</label>
+    <label><input type="radio" name="auth" value="0" data-expect="off"> No</label></fieldset>
+  <div><p>Will you require sponsorship for a visa?</p>
+    <ul><li><input type="radio" name="visa" id="v1" data-expect="off"><label for="v1">Yes</label></li>
+    <li><input type="radio" name="visa" id="v2" data-expect="on"><label for="v2">No</label></li></ul></div>
+  <p><label><input type="checkbox" data-expect="on"> Open to remote work</label></p>
+  <p id="shadow"></p>
+
+  <h2>Already has something</h2>
+  <p><label>City <input value="Tacoma" data-expect="Tacoma"></label></p>
+  <p><label>State <select data-expect="CA"><option value="">Select...</option><option selected>CA</option><option>WA</option></select></label></p>
+  <fieldset><legend>Authorized to work here?</legend>
+    <label><input type="radio" name="auth2" value="Yes" data-expect="off"> Yes</label>
+    <label><input type="radio" name="auth2" value="No" checked data-expect="on"> No</label></fieldset>
+
+  <h2>Not sure, so left blank</h2>
+  <p><label>City, State <input id="unsure" data-expect=""></label></p>
+  <p><label>Middle name <input data-expect=""></label></p>
+  <p><label>How did you hear about our website? <input data-expect=""></label></p>
+  <p><label>Address line 2 <input data-expect=""></label></p>
+  <p><label>ZIP <input maxlength="3" data-expect=""></label></p>
+  <p><label>City <input role="combobox" aria-autocomplete="list" data-expect=""></label></p>
+  <p><label><input type="checkbox" data-expect="off"> I agree to the terms</label></p>
+  <p><label>Country <select data-expect="mx"><option value="mx">Mexico</option><option value="us">United States</option></select></label></p>
+
+  <h2>Never filled</h2>
+  <p><label>Password <input type="password" id="password" data-expect=""></label></p>
+  <p><label>Card number <input data-expect=""></label></p>
+  <p><label>Name <input autocomplete="cc-name" data-expect=""></label></p>
+  <p><label>Social Security Number <input data-expect=""></label></p>
+  <p><label>Verification code <input data-expect=""></label></p>
+  <p><input type="hidden" name="email" data-expect=""></p>
+  <p style="display:none"><label>Email <input data-expect=""></label></p>
+  <p style="opacity:0"><label>Email <input data-expect=""></label></p>
+  <p class="offscreen"><label>Email <input data-expect=""></label></p>
+  <p aria-hidden="true"><label>Email <input data-expect=""></label></p>
+  <p><label>Email <input disabled data-expect=""></label></p>
+  <p><label>Email <input readonly data-expect=""></label></p>
+
+  <h2>Emergency contact</h2>
+  <p><label>Phone <input data-expect=""></label></p>
+
+  <p><button>Submit</button> <button type="button">Next</button> <a href="#next">Continue</a></p>
+</form>
+<iframe id="inner" title="Embedded form" width="500" height="80" srcdoc='<label>Full name <input data-expect="Ada Lovelace"></label>'></iframe>
+<script>
+  const bump = (id) => (e) => { e.preventDefault(); document.getElementById(id).textContent++; };
+  const form = document.getElementById("form");
+  form.addEventListener("submit", bump("submits"));
+  document.querySelectorAll("button, a").forEach((el) => el.addEventListener("click", bump("clicks")));
+  // Some sites submit as soon as a choice changes.
+  form.auth[0].addEventListener("change", () => form.requestSubmit());
+
+  document.getElementById("shadow").attachShadow({ mode: "open" }).innerHTML =
+    '<label>ZIP code <input data-expect="98101"></label>';
+
+  // React hides its own copy of the value behind the field and ignores an input event unless the
+  // two differ. window.reactSaw is what a React site would have received.
+  const react = document.getElementById("react");
+  const native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  let tracked = "";
+  Object.defineProperty(react, "value", {
+    get() { return native.get.call(this); },
+    set(v) { tracked = v; native.set.call(this, v); }
+  });
+  react.addEventListener("input", () => {
+    if (native.get.call(react) !== tracked) window.reactSaw = tracked = native.get.call(react);
+  });
+</script>
+</body>
+</html>

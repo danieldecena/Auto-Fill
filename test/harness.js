@@ -1,0 +1,154 @@
+const ROOT = "../Auto Fill Extension/Resources/";
+const VALUES = {
+  "First name": "Ada", "Last name": "Lovelace", "Full name": "Ada Lovelace", Email: "ada@example.com",
+  Phone: "555-010-1234", Street: "12 Analytical Way", City: "Seattle", State: "Washington", ZIP: "98101",
+  Country: "USA", LinkedIn: "linkedin.com/in/ada", Website: "https://example.com",
+  "Current company": "Engine Co", "Job title": "Analyst"
+};
+const EXTRA = [
+  { label: "Work authorization", value: "Yes", keywords: "authorized to work" },
+  { label: "Visa", value: "No", keywords: "sponsorship" },
+  { label: "Remote", value: "yes", keywords: "remote work" }
+];
+
+const frame = (id) => document.getElementById(id);
+const pageWindows = () => [frame("page").contentWindow, frame("page").contentDocument.getElementById("inner").contentWindow];
+const wait = (ms = 60) => new Promise((done) => setTimeout(done, ms));
+let store = {};
+let optionsOpened = 0;
+
+const copy = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+window.fakeBrowser = {
+  tabs: { query: async () => [{ id: 1 }] },
+  runtime: { openOptionsPage: async () => { optionsOpened++; } },
+  storage: { local: {
+    get: async (key) => (key in store ? { [key]: copy(store[key]) } : {}),
+    set: async (values) => { Object.assign(store, copy(values)); }
+  } },
+  scripting: { executeScript: async ({ target, files, func, args = [] }) => {
+    const code = files
+      ? (await Promise.all(files.map((f) => fetch(ROOT + f).then((r) => r.text())))).join("\n")
+      : `(${func})(...${JSON.stringify(args)})`;
+    return pageWindows()
+      .map((win, frameId) => ({ win, frameId }))
+      .filter(({ frameId }) => !target.frameIds || target.frameIds.includes(frameId))
+      .map(({ win, frameId }) => ({ frameId, result: copy(win.eval(code)) }));
+  } }
+};
+
+async function open(id, file) {
+  const html = await (await fetch(ROOT + file)).text();
+  const el = frame(id);
+  const loaded = new Promise((done) => { el.onload = done; });
+  const base = new URL(ROOT, location.href).href;
+  el.srcdoc = html.replace("<head>", `<head><base href="${base}"><script>window.browser = parent.fakeBrowser; window.close = () => {};<\/script>`);
+  await loaded;
+  await wait();
+  return el.contentDocument;
+}
+
+const results = [];
+function check(name, actual, expected) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  results.push({ name, ok, actual, expected });
+}
+
+function inputsIn(root) {
+  return [...root.querySelectorAll("*")].flatMap((el) => [
+    ...(el.hasAttribute("data-expect") ? [el] : []), ...(el.shadowRoot ? inputsIn(el.shadowRoot) : [])]);
+}
+function held(el) {
+  if (el.type === "radio" || el.type === "checkbox") return el.checked ? "on" : "off";
+  return el.isContentEditable ? el.textContent : el.value;
+}
+const entryButton = (popup, label) => [...popup.querySelectorAll("#entries button")].find((b) => b.querySelector(".label").textContent === label);
+const status = (popup) => popup.getElementById("status").textContent;
+
+async function run() {
+  const page = frame("page").contentDocument;
+
+  // Settings: first run, then edit, add, delete, undo.
+  let options = await open("options", "options.html");
+  check("first run has 14 blank entries", [options.querySelectorAll(".entry").length, store.entries.filter((e) => e.value).length], [14, 0]);
+  const type = (input, text) => { input.value = text; input.dispatchEvent(new Event("input", { bubbles: true })); };
+
+  let popup = await open("popup", "popup.html");
+  check("popup says entries are blank", [status(popup).startsWith("Your entries are blank"), popup.querySelectorAll("li button:enabled").length], [true, 0]);
+
+  for (const row of options.querySelectorAll(".entry")) type(row.children[1], VALUES[row.children[0].value]);
+  for (const extra of EXTRA) {
+    options.getElementById("add").click();
+    [extra.label, extra.value, extra.keywords].forEach((text, i) => type(options.querySelector(".entry:last-child").children[i], text));
+  }
+  await wait();
+  check("edits and additions are saved", [store.entries.length, store.entries[0].value, store.entries.at(-1)], [17, "Ada", { label: "Remote", value: "yes", keywords: "remote work" }]);
+  options.querySelector(".entry button").click();
+  await wait();
+  check("delete removes one entry", [store.entries.length, store.entries[0].label], [16, "Last name"]);
+  options.getElementById("undo").click();
+  await wait();
+  check("undo puts it back in place", [store.entries.length, store.entries[0].label, store.entries[0].value], [17, "First name", "Ada"]);
+
+  // An entry clicked before any field was.
+  popup = await open("popup", "popup.html");
+  entryButton(popup, "Email").click();
+  await wait();
+  check("no field clicked yet", status(popup), "Click a field on the page first, then pick an entry.");
+
+  // Fill page.
+  popup.getElementById("fill").click();
+  await wait(200);
+  window.fillStatus = status(popup);
+  for (const win of pageWindows()) {
+    for (const el of inputsIn(win.document)) {
+      const name = el.closest("label")?.textContent.trim().slice(0, 40) || el.outerHTML.slice(0, 70);
+      check(`${name}`, held(el), el.dataset.expect);
+    }
+  }
+  check("React-style field noticed the change", frame("page").contentWindow.reactSaw, "linkedin.com/in/ada");
+  check("nothing submitted, no button or link clicked", [page.getElementById("submits").textContent, page.getElementById("clicks").textContent], ["0", "0"]);
+
+  popup.getElementById("fill").click();
+  await wait(200);
+  check("a second Fill page fills nothing new", status(popup).startsWith("Filled 0."), true);
+
+  // Clicking an entry into the last clicked field.
+  async function clickInto(el, label) {
+    el.focus();
+    el.click();
+    entryButton(popup, label).click();
+    await wait();
+    return [held(el), status(popup)];
+  }
+  const unsure = page.getElementById("unsure");
+  check("entry goes into an unmatched field", await clickInto(unsure, "Phone"), ["555-010-1234", "Put in Phone."]);
+  unsure.setSelectionRange(3, 3);
+  check("entry goes in at the cursor and removes nothing", await clickInto(unsure, "First name"), ["555Ada-010-1234", "Put in First name."]);
+  check("password refused", await clickInto(page.getElementById("password"), "Email"), ["", "Fill Anything never fills that kind of field."]);
+  const chosen = page.querySelector('select[data-expect="mx"]');
+  check("dropdown on its starting choice can be changed", await clickInto(chosen, "Country"), ["us", "Put in Country."]);
+  chosen.selectedIndex = 1;
+  check("dropdown you chose is left alone", (await clickInto(chosen, "Country"))[1], "That field already has something in it.");
+  check("value with no matching choice", (await clickInto(page.querySelector('select[data-expect="WA"]'), "Email"))[1], "That field already has something in it.");
+  const innerInput = pageWindows()[1].document.querySelector("input");
+  innerInput.value = "";
+  check("entry goes into an embedded form", await clickInto(innerInput, "City"), ["Seattle", "Put in City."]);
+  popup.getElementById("edit").click();
+  await wait();
+  check("Edit entries opens settings", optionsOpened, 1);
+  check("still nothing submitted or clicked", [page.getElementById("submits").textContent, page.getElementById("clicks").textContent], ["0", "0"]);
+}
+
+window.addEventListener("load", () => run()
+  .catch((error) => check(`stopped: ${error.stack}`, 0, 1))
+  .then(() => {
+    const failed = results.filter((r) => !r.ok);
+    window.report = { total: results.length, failed, fillStatus: window.fillStatus };
+    document.getElementById("verdict").textContent = failed.length ? `${failed.length} of ${results.length} failed` : `All ${results.length} passed`;
+    document.getElementById("results").replaceChildren(...failed.map((f) => {
+      const li = document.createElement("li");
+      li.className = "bad";
+      li.textContent = `${f.name}: got ${JSON.stringify(f.actual)}, wanted ${JSON.stringify(f.expected)}`;
+      return li;
+    }));
+  }));
