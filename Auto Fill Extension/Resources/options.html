@@ -9,6 +9,7 @@
   * { box-sizing: border-box; }
   body { max-width: 960px; margin: 0 auto; padding: 32px 20px 64px; font: 14px/1.5 -apple-system, system-ui, sans-serif; }
   h1 { margin: 0 0 4px; font-size: 22px; }
+  h2 { margin: 32px 0 4px; font-size: 17px; }
   .intro { margin: 0 0 20px; max-width: 68ch; color: var(--quiet); }
   .columns, .entry { display: grid; grid-template-columns: 170px 1fr 1.4fr 76px; gap: 8px; align-items: center; }
   .columns { padding-bottom: 6px; border-bottom: 1px solid var(--line); color: var(--quiet); font-size: 12px; }
@@ -18,18 +19,23 @@
   button:hover { background: light-dark(#0000000f, #ffffff1a); }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .actions { display: flex; gap: 12px; align-items: center; margin-top: 16px; }
+  .missed { display: grid; grid-template-columns: 1.4fr 1fr 76px 76px; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .question { overflow-wrap: anywhere; }
+  .count { color: var(--quiet); }
   #status { color: var(--quiet); }
   @media (max-width: 640px) {
     .columns { display: none; }
     .entry { grid-template-columns: 1fr 76px; }
     .entry input { grid-column: 1 / -1; }
     .entry button { grid-column: 2; }
+    .missed { grid-template-columns: 1fr 76px 76px; }
+    .missed > :first-child { grid-column: 1 / -1; }
   }
 </style>
 </head>
 <body>
   <h1>Fill Anything entries</h1>
-  <p class="intro">Changes save as you type and stay on this Mac. Keywords are other names a website might use for the same thing, separated by commas. An entry with no value is never used. To tick a checkbox, set the value to "yes".</p>
+  <p class="intro">Changes save as you type and stay on this Mac. Keywords are other names a website might use for the same thing, separated by commas. An entry with no value is never used. To tick a checkbox, set the value to "yes". Wording in quotes only matches that exact question; Fill Anything adds it when you pick an entry for a question it did not know.</p>
   <div class="columns" aria-hidden="true"><span>Label</span><span>Value</span><span>Keywords</span></div>
   <div id="entries"></div>
   <div class="actions">
@@ -37,7 +43,13 @@
     <button id="undo" hidden>Undo delete</button>
     <span id="status" role="status"></span>
   </div>
+  <section id="missed" hidden>
+    <h2>Couldn't fill</h2>
+    <p class="intro">Questions Fill page had no entry for. Answer one and it becomes an entry for that exact question.</p>
+    <div id="questions"></div>
+  </section>
   <script src="defaults.js"></script>
+  <script src="matcher.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

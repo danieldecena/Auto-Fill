@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { DEFAULT_ENTRIES } = require("../Auto Fill Extension/Resources/defaults.js");
-const { matchField, isForbidden, matchOption, isYes } = require("../Auto Fill Extension/Resources/matcher.js");
+const { DEFAULT_ENTRIES, mergeMissed } = require("../Auto Fill Extension/Resources/defaults.js");
+const { matchField, isForbidden, matchOption, isYes, missedQuestion, learn } = require("../Auto Fill Extension/Resources/matcher.js");
 
 // Every starter entry filled in, so a wrong match shows up as a wrong label.
 const entries = DEFAULT_ENTRIES.map((e) => ({ ...e, value: `value of ${e.label}` }));
@@ -184,4 +184,67 @@ test("dropdown options", () => {
 test("yes values", () => {
   for (const v of ["yes", "Yes ", "TRUE"]) assert.equal(isYes(v), true, v);
   for (const v of ["no", "", "555", "yes please"]) assert.equal(isYes(v), false, v);
+});
+
+test("wording in quotes matches only that whole question", () => {
+  const list = [...entries, { label: "Tenure", keywords: '"Years of experience"', value: "7" }];
+  assert.equal(match({ label: "Years of experience" }, list), "Tenure");
+  assert.equal(match({ label: "Years of experience * (required)" }, list), "Tenure");
+  assert.equal(match({ label: "Years of experience with SQL" }, list), null);
+  assert.equal(match({ label: "Total years of experience" }, list), null);
+  assert.equal(match({ label: "Phone type" }, [...entries, { label: "\u201cPhone type\u201d", keywords: "", value: "x" }]), "\u201cPhone type\u201d");
+});
+
+test("a question no entry covers is reported as missed", () => {
+  assert.equal(missedQuestion({ label: "Middle  name * (required)" }, entries), "Middle name");
+  assert.equal(missedQuestion({ nearby: "Favorite color" }, entries), "Favorite color");
+  assert.equal(missedQuestion({ label: 'What does "agile" mean?' }, entries), "What does agile mean?");
+});
+
+test("questions that should not be reported", () => {
+  const blank = DEFAULT_ENTRIES.map((e) => ({ ...e, value: "" }));
+  assert.equal(missedQuestion({ label: "Website" }, blank), "", "a blank entry already covers it");
+  assert.equal(missedQuestion({ label: "Password" }, entries), "", "never filled");
+  assert.equal(missedQuestion({ label: "SSN" }, entries), "", "never filled");
+  assert.equal(missedQuestion({ name: "question_8812" }, entries), "", "no wording a person can read");
+  assert.equal(missedQuestion({ label: "x ".repeat(150) }, entries), "", "too long to be a question");
+  assert.equal(missedQuestion({ autocomplete: "bday", label: "Birthday" }, entries), "", "answering would not help");
+  assert.equal(missedQuestion({ label: "Phone", context: "Emergency contact" }, entries), "", "about someone else");
+});
+
+test("picking an entry teaches it the question", () => {
+  const phone = entries.find((e) => e.label === "Phone");
+  const field = { label: "Best way to reach you, daytime" };
+  const taught = learn(field, phone, entries);
+  assert.equal(match(field, taught), "Phone");
+  assert.ok(taught.find((e) => e.label === "Phone").keywords.endsWith(', "Best way to reach you daytime"'));
+  assert.equal(match({ label: "Best way to reach you daytime or evening" }, taught), null);
+  assert.equal(match(field), null, "the list passed in is not changed");
+});
+
+test("a later pick moves the wording to the new entry", () => {
+  const field = { label: "City, State" };
+  const wrong = learn(field, entries.find((e) => e.label === "Phone"), entries);
+  const right = learn(field, wrong.find((e) => e.label === "City"), wrong);
+  assert.equal(match(field, right), "City");
+  assert.equal(right.find((e) => e.label === "Phone").keywords, entries.find((e) => e.label === "Phone").keywords);
+});
+
+test("picks that teach nothing", () => {
+  const email = entries.find((e) => e.label === "Email");
+  for (const field of [{ label: "Email" }, { label: "First name" }, { label: "Password" }, { name: "q_12" },
+    { label: "Email", context: "References" }]) {
+    assert.equal(learn(field, email, entries), null, JSON.stringify(field));
+  }
+});
+
+test("missed questions are counted, newest first, and capped", () => {
+  const once = mergeMissed([], ["Middle name", "Favorite color"]);
+  assert.deepEqual(once, [{ question: "Middle name", count: 1 }, { question: "Favorite color", count: 1 }]);
+  const twice = mergeMissed(once, ["favorite color", "Favorite color"]);
+  assert.deepEqual(twice, [{ question: "favorite color", count: 2 }, { question: "Middle name", count: 1 }]);
+  assert.equal(mergeMissed([{ question: "A b", count: 1, ignored: true }], ["A b"])[0].ignored, true);
+  const many = mergeMissed([{ question: "old", count: 1 }], Array.from({ length: 100 }, (_, i) => `q ${i}`));
+  assert.equal(many.length, 100);
+  assert.ok(!many.some((m) => m.question === "old"));
 });

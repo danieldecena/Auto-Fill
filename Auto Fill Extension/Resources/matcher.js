@@ -96,12 +96,19 @@ globalThis.FillMatcher ??= (() => {
     return runs;
   }
 
+  // Wording in quotes has to be the whole question, not just part of it. Learned wording is always
+  // quoted, so "Years of experience" is never found inside "Years of experience with SQL".
+  const QUOTED = /^\s*["\u201c\u201d].*["\u201c\u201d]\s*$/;
+  const whole = (toks) => toks.filter((t) => t !== "required" && t !== "optional").join("");
+
   function keywordsOf(entry) {
     return [entry.label, ...(entry.keywords || "").split(",")]
       .map((phrase) => {
         const toks = tokens(phrase);
+        const exact = QUOTED.test(phrase);
         return {
-          compact: toks.join(""),
+          exact,
+          compact: exact ? whole(toks) : toks.join(""),
           common: toks.every((t) => COMMON.has(t) || FILLER.has(t)),
           oneWord: phrase.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1).length <= 1
         };
@@ -114,13 +121,17 @@ globalThis.FillMatcher ??= (() => {
   // undefined: this text says nothing. null: it is ambiguous. Otherwise the winning entry.
   function matchText(text, entries, aboutSomeoneElse) {
     const toks = tokens(text);
+    const runsOf = (k) => {
+      if (!k.exact) return findRuns(toks, k.compact);
+      return whole(toks) === k.compact ? [{ start: 0, end: toks.length, length: k.compact.length }] : [];
+    };
     const strong = [];
     const weak = [];
     for (const entry of entries) {
-      const found = keywordsOf(entry).flatMap((k) => findRuns(toks, k.compact).map((run) => ({ ...run, ...k, entry })));
+      const found = keywordsOf(entry).flatMap((k) => runsOf(k).map((run) => ({ ...run, ...k, entry })));
       const extraWords = toks.some((t, i) => !FILLER.has(t) && !found.some((r) => r.start <= i && i < r.end));
       for (const run of found) {
-        if (run.common && (aboutSomeoneElse || (run.oneWord && extraWords))) weak.push(run);
+        if (run.common && (aboutSomeoneElse || (run.oneWord && !run.exact && extraWords))) weak.push(run);
         else strong.push(run);
       }
     }
@@ -163,6 +174,45 @@ globalThis.FillMatcher ??= (() => {
     return field.maxLength === 1 && !/\binitial\b/.test(main);
   }
 
+  // --- Learning ---
+
+  const LONGEST_QUESTION = 200;
+
+  // The question as a person reads it, or "" if there is none worth keeping.
+  function questionOf(field) {
+    if (isForbidden(field)) return "";
+    const text = [field.label, field.ariaLabel, field.placeholder, field.nearby].find((t) => tokens(t).length) || "";
+    const question = text.replace(/["\u201c\u201d]/g, "").replace(/\((required|optional)\)/gi, "")
+      .replace(/\s+/g, " ").replace(/^[\s*]+|[\s*:]+$/g, "");
+    return question.length <= LONGEST_QUESTION ? question : "";
+  }
+
+  // An entry left blank on purpose still covers its question.
+  const covered = (field, entries) =>
+    matchField(field, entries.map((e) => ({ ...e, value: (e.value || "").trim() || "blank" })));
+
+  // The question, if no entry covers it and answering it would fill this field next time.
+  function missedQuestion(field, entries) {
+    const question = questionOf(field);
+    if (!question || covered(field, entries)) return "";
+    const answer = { label: `"${question}"`, value: "x" };
+    return matchField(field, [...entries, answer]) === answer ? question : "";
+  }
+
+  // The entries with this field's wording added to the picked one, or null if there is nothing to
+  // learn. Wording learned earlier for another entry moves, so a later pick corrects a wrong one.
+  function learn(field, picked, entries) {
+    const question = questionOf(field);
+    if (!question) return null;
+    const wording = `"${question.replace(/\s*,\s*/g, " ")}"`;
+    const without = (keywords) => (keywords || "").split(",").filter((k) => k.trim().toLowerCase() !== wording.toLowerCase()).join(",");
+    const others = entries.map((e) => (e === picked ? e : { ...e, keywords: without(e.keywords) }));
+    if (covered(field, others)) return null;
+    const taught = { ...picked, keywords: [picked.keywords, wording].filter(Boolean).join(", ") };
+    const all = others.map((e) => (e === picked ? taught : e));
+    return matchField(field, all) === taught ? all : null;
+  }
+
   // Index of the option that means the same as the value, or -1.
   function matchOption(value, options) {
     const wanted = tokens(value).join(" ");
@@ -180,7 +230,7 @@ globalThis.FillMatcher ??= (() => {
 
   const isYes = (value) => /^\s*(yes|true)\s*$/i.test(value || "");
 
-  return { matchField, isForbidden, matchOption, isYes };
+  return { matchField, isForbidden, matchOption, isYes, missedQuestion, learn };
 })();
 
 if (typeof module !== "undefined") module.exports = globalThis.FillMatcher;

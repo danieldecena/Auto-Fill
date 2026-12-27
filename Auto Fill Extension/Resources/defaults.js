@@ -27,4 +27,28 @@ function saveEntries(entries) {
   return browser.storage.local.set({ entries });
 }
 
-if (typeof module !== "undefined") module.exports = { DEFAULT_ENTRIES };
+// Questions Fill page could not answer: [{ question, count, ignored }]. Only the question is kept,
+// never what was typed.
+const MOST_MISSED = 100;
+
+async function loadMissed() {
+  return (await browser.storage.local.get("missed")).missed || [];
+}
+
+function saveMissed(missed) {
+  return browser.storage.local.set({ missed });
+}
+
+const sameQuestion = (a, b) => a.toLowerCase() === b.toLowerCase();
+
+function mergeMissed(missed, questions) {
+  const asked = questions.filter((q, i) => questions.findIndex((other) => sameQuestion(q, other)) === i);
+  const seen = asked.map((question) => {
+    const old = missed.find((m) => sameQuestion(m.question, question));
+    return { ...old, question, count: (old?.count || 0) + 1 };
+  });
+  const rest = missed.filter((m) => !asked.some((q) => sameQuestion(q, m.question)));
+  return [...seen, ...rest].slice(0, MOST_MISSED);
+}
+
+if (typeof module !== "undefined") module.exports = { DEFAULT_ENTRIES, mergeMissed };
