@@ -7,3 +7,4 @@
 - [x] Check Fill page from the real toolbar
 - [ ] Check embedded forms and one entry click from the toolbar
 - [ ] Check entries survive quitting and reopening Safari
+- [ ] Install the learning build and check it in Safari

@@ -18,10 +18,11 @@ const formDocuments = () => [frame("page").contentDocument, frame("page").conten
 const wait = (ms = 60) => new Promise((done) => setTimeout(done, ms));
 let store = {};
 let optionsOpened = 0;
+let privateTab = false;
 
 const copy = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 window.fakeBrowser = {
-  tabs: { query: async () => [{ id: 1 }] },
+  tabs: { query: async () => [{ id: 1, incognito: privateTab }] },
   runtime: { openOptionsPage: async () => { optionsOpened++; } },
   storage: { local: {
     get: async (key) => (key in store ? { [key]: copy(store[key]) } : {}),
@@ -115,6 +116,10 @@ async function run() {
   check("React-style field noticed the change", frame("page").contentWindow.reactSaw, "linkedin.com/in/ada");
   check("nothing submitted, no button or link clicked", [page.getElementById("submits").textContent, page.getElementById("clicks").textContent], ["0", "0"]);
 
+  const missed = () => (store.missed || []).map((m) => m.question);
+  check("unanswered questions are kept", missed(),
+    ["City, State", "Middle name", "How did you hear about our website?", "Address line 2"]);
+
   popup.getElementById("fill").click();
   await finished(popup);
   check("a second Fill page fills nothing new", status(popup).startsWith("Filled 0."), true);
@@ -129,8 +134,23 @@ async function run() {
   }
   const unsure = page.getElementById("unsure");
   check("entry goes into an unmatched field", await clickInto(unsure, "Phone"), ["555-010-1234", "Put in Phone."]);
+  const phoneKeywords = () => store.entries.find((e) => e.label === "Phone").keywords;
+  const learned = popup.getElementById("learned");
+  check("the pick is remembered", [phoneKeywords().endsWith(', "City State"'), learned.hidden], [true, false]);
+  popup.getElementById("forget").click();
+  await wait();
+  check("Undo forgets it", [phoneKeywords().includes('"City State"'), learned.hidden], [false, true]);
   unsure.setSelectionRange(3, 3);
   check("entry goes in at the cursor and removes nothing", await clickInto(unsure, "First name"), ["555Ada-010-1234", "Put in First name."]);
+  check("adding to existing text teaches nothing", [JSON.stringify(store.entries).includes("City State"), learned.hidden], [false, true]);
+  privateTab = true;
+  unsure.value = "";
+  await clickInto(unsure, "Phone");
+  store.missed = [];
+  popup.getElementById("fill").click();
+  await finished(popup);
+  check("nothing is remembered from a private window", [JSON.stringify(store.entries).includes("City State"), missed()], [false, []]);
+  privateTab = false;
   check("password refused", await clickInto(page.getElementById("password"), "Email"), ["", "Fill Anything never fills that kind of field."]);
   const chosen = page.querySelector('select[data-expect="mx"]');
   check("dropdown on its starting choice can be changed", await clickInto(chosen, "Country"), ["us", "Put in Country."]);
@@ -148,6 +168,30 @@ async function run() {
   const innerInput = inner.contentDocument.querySelector("input");
   innerInput.value = "";
   check("entry goes into an embedded form", await clickInto(innerInput, "City"), ["Seattle", "Put in City."]);
+  // Settings: questions that could not be filled.
+  store.missed = [{ question: "Middle name", count: 3 }, { question: "Favorite color", count: 1 }, { question: "Email", count: 9 }];
+  options = await open("options", "options.html");
+  const asked = () => [...options.querySelectorAll(".missed")].map((el) => el.querySelector(".question").textContent);
+  check("settings lists missed questions no entry covers", asked(), ["Middle name", "Favorite color"]);
+  const [middle, color] = options.querySelectorAll(".missed");
+  middle.querySelector("input").value = "King";
+  middle.querySelector(".answer").click();
+  await wait();
+  check("an answer becomes an entry", [store.entries.at(-1), asked()], [{ label: '"Middle name"', value: "King", keywords: "" }, ["Favorite color"]]);
+  options.getElementById("add").click();
+  frame("options").contentWindow.dispatchEvent(new Event("focus"));
+  await wait();
+  check("a new row not filled in yet survives coming back to the page", options.querySelectorAll(".entry").length, store.entries.length + 1);
+  options.querySelector(".entry:last-child button").click();
+  await wait();
+  color.querySelector(".ignore").click();
+  await wait();
+  check("an ignored question is hidden for good", [asked(), store.missed.find((m) => m.question === "Favorite color").ignored, options.getElementById("missed").hidden], [[], true, true]);
+  store.entries[0].value = "Grace";
+  frame("options").contentWindow.dispatchEvent(new Event("focus"));
+  await wait();
+  check("settings picks up what the popup learned", options.querySelector(".entry").children[1].value, "Grace");
+
   popup.getElementById("edit").click();
   await wait();
   check("Edit entries opens settings", optionsOpened, 1);

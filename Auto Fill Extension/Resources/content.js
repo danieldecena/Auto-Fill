@@ -1,7 +1,7 @@
 // Runs in every page and frame: remembers the last field you clicked, and fills fields when the
 // popup asks. It never sees your entries except while it is filling.
 globalThis.fillAnything ??= (() => {
-  const { matchField, isForbidden, matchOption, isYes } = globalThis.FillMatcher;
+  const { matchField, isForbidden, matchOption, isYes, missedQuestion } = globalThis.FillMatcher;
   const TEXT_TYPES = new Set(["text", "email", "tel", "url", "number", "search", "password"]);
   const CONTROLS = "input, select, textarea, button, script, style, [contenteditable]";
   const LONGEST_NEARBY = 200;
@@ -364,7 +364,7 @@ globalThis.fillAnything ??= (() => {
   // --- What the popup calls ---
 
   async function fillAll(entries) {
-    const count = { filled: 0, already: 0, left: 0 };
+    const count = { filled: 0, already: 0, left: 0, missed: [] };
     if (embedded || innerWidth < 3 || innerHeight < 3) return count;
     const done = new Set();
     const fields = allFields(document);
@@ -383,10 +383,21 @@ globalThis.fillAnything ??= (() => {
           count.filled++;
         } else if (kind !== "checkbox") {
           count.left++;
+          const question = el.type !== "search" && missedQuestion(field, entries);
+          if (question) count.missed.push(question);
         }
       }
       return count;
     });
+  }
+
+  // The last clicked field, if a pick there says which entry answers its question. Not for long free
+  // text, search boxes, or a field that already holds something.
+  function teachable() {
+    const kind = last?.isConnected && kindOf(last);
+    if (!kind || kind === "editable" || last.localName === "textarea" || last.type === "search") return null;
+    if (isLocked(last) || !isReachable(last) || !isEmpty(last, kind)) return null;
+    return kind === "radio" ? describeGroup(groupOf(last)) : describe(last);
   }
 
   // ok, none (no field clicked), blocked (never-fill), taken (already has something), nofit, typed
@@ -446,8 +457,9 @@ globalThis.fillAnything ??= (() => {
   }
 
   return {
-    fillPage: (entries) => start(() => fillAll(entries), { filled: 0, already: 0, left: 0 }),
+    fillPage: (entries) => start(() => fillAll(entries), { filled: 0, already: 0, left: 0, missed: [] }),
     insert: (value) => start(() => insertInto(value), "nofit"),
+    teachable,
     answer: () => answer,
     lastClickedAt: () => (last?.isConnected ? lastAt : 0)
   };

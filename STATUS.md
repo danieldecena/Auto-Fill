@@ -12,10 +12,14 @@
   scripts match the repo byte for byte. Harness: 72 of 72 in the built-in browser. In a background
   Safari tab it stayed on "Running..." with an empty console, likely timer throttling (not confirmed).
 
+- 2026-12-27, learning (not installed yet): 24 of 24 matching tests and 82 of 82 harness checks in
+  Chromium. Not yet run in Safari.
+
 ## Known broken
 
 ## Next Up
 
+- Install the learning build and try one pick from the real toolbar.
 - Confirm the embedded-form fix and one entry click from the real toolbar.
 - See `TASKS.md`.
 
@@ -34,3 +38,11 @@
 - Corrected: the first real run left an embedded form empty. Safari does not run extensions in
   frames with no address of their own (about:srcdoc, about:blank), and the harness had wrongly
   run code there. The page around such a frame now fills it, and the harness behaves like Safari.
+
+### 2026-12-27
+
+- Decided: picking an entry for an unknown question teaches it at once, with Undo, because Daniel
+  wants it automatic. Learned wording matches only that whole question, which makes that safe:
+  "Years of experience" must not answer "Years of experience with SQL".
+- Decided: picks in long text boxes, search boxes and fields that already hold text teach nothing.
+- Decided: Fill page lists questions it had no entry for on the settings page, wording only.

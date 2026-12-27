@@ -1,5 +1,7 @@
 const status = document.getElementById("status");
 const list = document.getElementById("entries");
+const learned = document.getElementById("learned");
+let entries = [];
 
 const PROBLEMS = {
   none: () => "Click a field on the page first, then pick an entry.",
@@ -8,9 +10,11 @@ const PROBLEMS = {
   nofit: (entry) => `"${entry.value}" doesn't fit that field.`
 };
 
+const currentTab = async () => (await browser.tabs.query({ active: true, currentWindow: true }))[0];
+
 // Runs a function in the page's frames and returns [{ frameId, result }].
 async function inPage(func, args = [], frameIds) {
-  const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+  const tab = await currentTab();
   const target = frameIds ? { tabId: tab.id, frameIds } : { tabId: tab.id, allFrames: true };
   // Tabs that were open before the extension was turned on do not have these yet.
   await browser.scripting.executeScript({ target, files: ["matcher.js", "content.js"] });
@@ -46,22 +50,45 @@ function summary({ filled, already, left }) {
   return parts.join(" ");
 }
 
-async function fillPage(entries) {
+async function fillPage() {
   const frames = await answerFrom((all) => globalThis.fillAnything.fillPage(all), [entries]);
   const total = { filled: 0, already: 0, left: 0 };
   for (const { result } of frames) {
     for (const key in total) total[key] += result?.[key] ?? 0;
   }
+  const questions = frames.flatMap(({ result }) => result?.missed ?? []);
+  if (questions.length && !(await currentTab()).incognito) await saveMissed(mergeMissed(await loadMissed(), questions));
   return summary(total);
 }
 
+// Saves the field's wording to the entry you picked, so Fill page knows it next time.
+async function remember(field, picked) {
+  const before = entries;
+  const after = field && !(await currentTab()).incognito && FillMatcher.learn(field, picked, entries);
+  if (!after) return false;
+  entries = after;
+  await saveEntries(entries);
+  showEntries();
+  document.getElementById("lesson").textContent = `Next time, Fill page will use ${picked.label} for this question.`;
+  document.getElementById("forget").onclick = async () => {
+    entries = before;
+    await saveEntries(entries);
+    showEntries();
+    learned.hidden = true;
+  };
+  learned.hidden = false;
+  return true;
+}
+
 async function insert(entry) {
+  learned.hidden = true;
   const frames = await inPage(() => globalThis.fillAnything.lastClickedAt());
   const latest = frames.reduce((a, b) => ((b.result ?? 0) > (a.result ?? 0) ? b : a));
   if (!latest.result) return PROBLEMS.none();
+  const [{ result: field }] = await inPage(() => globalThis.fillAnything.teachable(), [], [latest.frameId]);
   const [{ result }] = await answerFrom((value) => globalThis.fillAnything.insert(value), [entry.value], [latest.frameId]);
   if (result in PROBLEMS) return PROBLEMS[result](entry);
-  window.close();
+  if (!(await remember(field, entry))) window.close();
   if (result === "typed") return "Typed it in. Pick a choice from the list.";
   return `Put in ${entry.label}.`;
 }
@@ -86,9 +113,14 @@ document.getElementById("edit").addEventListener("click", async () => {
   window.close();
 });
 
-loadEntries().then((entries) => {
+function showEntries() {
   list.replaceChildren(...entries.map(row));
+}
+
+loadEntries().then((saved) => {
+  entries = saved;
+  showEntries();
   const ready = entries.some((e) => e.value.trim());
   if (!ready) status.textContent = "Your entries are blank. Add your details with Edit entries.";
-  document.getElementById("fill").addEventListener("click", () => attempt(() => fillPage(entries)));
+  document.getElementById("fill").addEventListener("click", () => attempt(fillPage));
 });
