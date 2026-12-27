@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Embedded form</title>
+<label>Email <input></label>
+<script>
+  const field = document.querySelector("input");
+  const report = () => parent.postMessage(field.value ? "filled" : "empty", "*");
+  field.addEventListener("input", report);
+  report();
+</script>

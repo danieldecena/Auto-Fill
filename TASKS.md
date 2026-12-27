@@ -3,6 +3,7 @@
 ## Tasks
 
 - [x] Build the matching rules, page filler, popup and settings
-- [ ] Daniel: turn on Fill Anything in Safari and allow all websites
-- [ ] Check Fill page and one entry click from the real toolbar
+- [x] Daniel: turn on Fill Anything in Safari and allow all websites
+- [x] Check Fill page from the real toolbar
+- [ ] Check embedded forms and one entry click from the toolbar
 - [ ] Check entries survive quitting and reopening Safari

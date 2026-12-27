@@ -79,7 +79,13 @@
   <p><button>Submit</button> <button type="button">Next</button> <a href="#next">Continue</a></p>
 </form>
 <iframe id="inner" title="Embedded form" width="500" height="80" srcdoc='<label>Full name <input data-expect="Ada Lovelace"></label>'></iframe>
+<p>Embedded form from another address: <b id="other">not reported</b></p>
+<iframe id="outside" title="Embedded form from another address" width="500" height="80"></iframe>
 <script>
+  // localhost and 127.0.0.1 are the same server but different sites to a browser, which is how
+  // job boards embed their forms. The embedded page reports whether it was filled.
+  document.getElementById("outside").src = `http://127.0.0.1:${location.port}/test/embedded.html`;
+  addEventListener("message", (e) => { document.getElementById("other").textContent = e.data; });
   const bump = (id) => (e) => { e.preventDefault(); document.getElementById(id).textContent++; };
   const form = document.getElementById("form");
   form.addEventListener("submit", bump("submits"));

@@ -12,7 +12,9 @@ const EXTRA = [
 ];
 
 const frame = (id) => document.getElementById(id);
-const pageWindows = () => [frame("page").contentWindow, frame("page").contentDocument.getElementById("inner").contentWindow];
+// Like Safari, leave out the embedded frame that has no address of its own.
+const pageWindows = () => [frame("page").contentWindow];
+const formDocuments = () => [frame("page").contentDocument, frame("page").contentDocument.getElementById("inner").contentDocument];
 const wait = (ms = 60) => new Promise((done) => setTimeout(done, ms));
 let store = {};
 let optionsOpened = 0;
@@ -99,8 +101,8 @@ async function run() {
   popup.getElementById("fill").click();
   await wait(200);
   window.fillStatus = status(popup);
-  for (const win of pageWindows()) {
-    for (const el of inputsIn(win.document)) {
+  for (const doc of formDocuments()) {
+    for (const el of inputsIn(doc)) {
       const name = el.closest("label")?.textContent.trim().slice(0, 40) || el.outerHTML.slice(0, 70);
       check(`${name}`, held(el), el.dataset.expect);
     }
@@ -130,7 +132,9 @@ async function run() {
   chosen.selectedIndex = 1;
   check("dropdown you chose is left alone", (await clickInto(chosen, "Country"))[1], "That field already has something in it.");
   check("value with no matching choice", (await clickInto(page.querySelector('select[data-expect="WA"]'), "Email"))[1], "That field already has something in it.");
-  const innerInput = pageWindows()[1].document.querySelector("input");
+  const inner = page.getElementById("inner");
+  inner.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+  const innerInput = inner.contentDocument.querySelector("input");
   innerInput.value = "";
   check("entry goes into an embedded form", await clickInto(innerInput, "City"), ["Seattle", "Put in City."]);
   popup.getElementById("edit").click();

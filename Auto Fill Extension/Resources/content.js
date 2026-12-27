@@ -6,6 +6,14 @@ globalThis.fillAnything ??= (() => {
   const CONTROLS = "input, select, textarea, button, script, style, [contenteditable]";
   const LONGEST_NEARBY = 200;
 
+  // Safari does not run extensions inside embedded frames that have no address of their own
+  // (about:blank, about:srcdoc). The page around them handles those, so if this copy does find
+  // itself in one, it stays out of the way.
+  let embedded = false;
+  try {
+    embedded = location.protocol === "about:" && !!window.frameElement;
+  } catch {}
+
   let last = null;
   let lastAt = 0;
   let filling = false;
@@ -13,26 +21,37 @@ globalThis.fillAnything ??= (() => {
   // --- Finding fields ---
 
   function kindOf(el) {
-    if (el instanceof HTMLTextAreaElement) return "text";
-    if (el instanceof HTMLSelectElement) return el.multiple ? null : "select";
-    if (el instanceof HTMLInputElement) {
+    if (el.localName === "textarea") return "text";
+    if (el.localName === "select") return el.multiple ? null : "select";
+    if (el.localName === "input") {
       if (TEXT_TYPES.has(el.type)) return "text";
       return el.type === "radio" || el.type === "checkbox" ? el.type : null;
     }
     return el.isContentEditable && !el.parentElement?.isContentEditable ? "editable" : null;
   }
 
+  // The document inside an embedded frame without an address, if this page may look into it.
+  function innerDocument(el) {
+    if (el.localName !== "iframe") return null;
+    try {
+      return el.contentWindow.location.protocol === "about:" ? el.contentDocument : null;
+    } catch {
+      return null;
+    }
+  }
+
   function allFields(root) {
-    return [...root.querySelectorAll("*")].flatMap((el) => [
-      ...(kindOf(el) ? [el] : []),
-      ...(el.shadowRoot ? allFields(el.shadowRoot) : [])
-    ]);
+    return [...root.querySelectorAll("*")].flatMap((el) => {
+      const inner = el.shadowRoot || (innerDocument(el) && isVisible(el) && innerDocument(el));
+      return [...(kindOf(el) ? [el] : []), ...(inner ? allFields(inner) : [])];
+    });
   }
 
   function isVisible(el) {
     if (el.closest('[aria-hidden="true"], [inert]')) return false;
     if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
     const box = el.getBoundingClientRect();
+    const { scrollX, scrollY } = el.ownerDocument.defaultView;
     return box.width > 2 && box.height > 2 && box.right + scrollX > 0 && box.bottom + scrollY > 0;
   }
 
@@ -152,7 +171,8 @@ globalThis.fillAnything ??= (() => {
   function setText(el, text) {
     if (el.maxLength > 0 && text.length > el.maxLength) return false;
     // The prototype's setter, so sites that watch the field (React and similar) notice the change.
-    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const { HTMLTextAreaElement, HTMLInputElement } = el.ownerDocument.defaultView;
+    const proto = (el.localName === "textarea" ? HTMLTextAreaElement : HTMLInputElement).prototype;
     Object.getOwnPropertyDescriptor(proto, "value").set.call(el, text);
     announce(el);
     return el.value !== "";
@@ -183,7 +203,8 @@ globalThis.fillAnything ??= (() => {
   }
 
   function setEditable(el, value) {
-    const selection = getSelection();
+    const page = el.ownerDocument;
+    const selection = page.getSelection();
     const cursor = selection.rangeCount && el.contains(selection.focusNode) ? selection.getRangeAt(0).cloneRange() : null;
     const before = el.textContent;
     el.focus({ preventScroll: true });
@@ -194,7 +215,7 @@ globalThis.fillAnything ??= (() => {
       selection.selectAllChildren(el);
     }
     if (selection.rangeCount) selection.collapseToEnd();
-    document.execCommand("insertText", false, value);
+    page.execCommand("insertText", false, value);
     if (el.textContent === before) {
       el.append(value);
       announce(el);
@@ -211,15 +232,16 @@ globalThis.fillAnything ??= (() => {
   }
 
   // Some pages submit themselves when a field changes. Nothing may be submitted while we work.
-  function withoutSubmitting(work) {
+  function withoutSubmitting(fields, work) {
     const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
-    window.addEventListener("submit", stop, true);
+    const windows = new Set([window, ...fields.map((el) => el.ownerDocument.defaultView)]);
+    windows.forEach((w) => w.addEventListener("submit", stop, true));
     filling = true;
     try {
       return work();
     } finally {
       filling = false;
-      window.removeEventListener("submit", stop, true);
+      windows.forEach((w) => w.removeEventListener("submit", stop, true));
     }
   }
 
@@ -227,10 +249,11 @@ globalThis.fillAnything ??= (() => {
 
   function fillPage(entries) {
     const count = { filled: 0, already: 0, left: 0 };
-    if (innerWidth < 3 || innerHeight < 3) return count;
+    if (embedded || innerWidth < 3 || innerHeight < 3) return count;
     const done = new Set();
-    return withoutSubmitting(() => {
-      for (const el of allFields(document)) {
+    const fields = allFields(document);
+    return withoutSubmitting(fields, () => {
+      for (const el of fields) {
         const kind = kindOf(el);
         if (!kind || done.has(el) || isLocked(el) || !isReachable(el)) continue;
         if (kind === "radio") groupOf(el).forEach((r) => done.add(r));
@@ -259,7 +282,7 @@ globalThis.fillAnything ??= (() => {
     const field = kind === "radio" ? describeGroup(groupOf(last)) : describe(last);
     if (isLocked(last) || isForbidden(field)) return "blocked";
 
-    return withoutSubmitting(() => {
+    return withoutSubmitting([last], () => {
       if (kind === "text" && last.value !== "") {
         const at = last.selectionEnd;
         if (at === null) return "taken";
@@ -276,17 +299,28 @@ globalThis.fillAnything ??= (() => {
   }
 
   function remember(event) {
-    if (filling) return;
     let el = event.composedPath()[0];
-    if (!(el instanceof HTMLElement)) return;
+    if (filling || el.nodeType !== Node.ELEMENT_NODE) return;
     while (!kindOf(el) && el.isContentEditable) el = el.parentElement;
     if (!kindOf(el)) return;
     last = el;
     lastAt = Date.now();
   }
-  // Safari does not focus radios and checkboxes when they are clicked, so listen for both.
-  document.addEventListener("focusin", remember, true);
-  document.addEventListener("click", remember, true);
+
+  const watched = new WeakSet();
+  function watch(page) {
+    if (watched.has(page)) return;
+    watched.add(page);
+    // Safari does not focus radios and checkboxes when they are clicked, so listen for both.
+    page.addEventListener("focusin", remember, true);
+    page.addEventListener("click", remember, true);
+    // The pointer always crosses the edge of an embedded frame before it can click inside.
+    page.addEventListener("mouseover", (event) => {
+      const inner = innerDocument(event.target);
+      if (inner) watch(inner);
+    }, true);
+  }
+  if (!embedded) watch(document);
 
   return { fillPage, insert, lastClickedAt: () => (last?.isConnected ? lastAt : 0) };
 })();

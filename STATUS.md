@@ -5,13 +5,15 @@
 - Matching rules: 17 of 17 tests pass.
 - Real popup, settings page and page filler against `test/form.html`, with stand-ins for Safari's
   extension functions: 64 of 64 checks pass in Safari 27.3 and in the built-in browser.
+- From the real toolbar in Safari (21:10 on 2026-12-26): Fill page filled every matching field that
+  had a saved value on the page itself, left existing text alone, and submitted nothing.
 - The app builds, is signed, is installed in `~/Applications`, and is registered with Safari.
 
 ## Known broken
 
 ## Next Up
 
-- Turn the extension on in Safari and try it from the toolbar; not yet seen running for real.
+- Confirm the embedded-form fix and one entry click from the real toolbar.
 - See `TASKS.md`.
 
 ## Decision log
@@ -26,3 +28,6 @@
   does not count as a choice there. Clicking an entry still works on them.
 - Decided: a section headed "Emergency contact", "References" and similar blocks starter entries,
   so nobody else's phone field gets Daniel's number.
+- Corrected: the first real run left an embedded form empty. Safari does not run extensions in
+  frames with no address of their own (about:srcdoc, about:blank), and the harness had wrongly
+  run code there. The page around such a frame now fills it, and the harness behaves like Safari.
