@@ -18,7 +18,11 @@ async function inPage(func, args = [], frameIds) {
   const target = frameIds ? { tabId: tab.id, frameIds } : { tabId: tab.id, allFrames: true };
   // Tabs that were open before the extension was turned on do not have these yet.
   await browser.scripting.executeScript({ target, files: ["matcher.js", "content.js"] });
-  return browser.scripting.executeScript({ target, func, args });
+  const frames = await browser.scripting.executeScript({ target, func, args });
+  // Safari never runs in some embedded frames, and lists them with an error. Do not wait for those.
+  const reached = frames.filter((f) => !f.error);
+  if (!reached.length) throw new Error(frames[0]?.error ?? "No frame could be reached.");
+  return reached;
 }
 
 // Starts work in the page, then waits for every frame's answer.

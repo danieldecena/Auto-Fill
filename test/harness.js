@@ -32,10 +32,12 @@ window.fakeBrowser = {
     const code = files
       ? (await Promise.all(files.map((f) => fetch(ROOT + f).then((r) => r.text())))).join("\n")
       : `(${func})(...${JSON.stringify(args)})`;
-    return pageWindows()
+    const frames = pageWindows()
       .map((win, frameId) => ({ win, frameId }))
       .filter(({ frameId }) => !target.frameIds || target.frameIds.includes(frameId))
       .map(({ win, frameId }) => ({ frameId, result: copy(win.eval(code)) }));
+    // Safari lists a frame it will not run in, with an error in place of a result.
+    return target.allFrames ? [{ frameId: 99, result: null, error: "Extension does not have access to this frame." }, ...frames] : frames;
   } }
 };
 
