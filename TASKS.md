@@ -8,4 +8,4 @@
 - [ ] Check embedded forms and one entry click from the toolbar
 - [x] Check entries survive quitting and reopening Safari
 - [x] Install the blocked-frame fix and check it in Safari
-- [ ] Install the double-press fix
+- [x] Install the double-press fix

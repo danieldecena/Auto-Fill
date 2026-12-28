@@ -17,12 +17,13 @@
 - 2026-12-27, blocked frames: installed from `8482e8f`. From the real toolbar in Safari 27.3, Fill page
   finished in 9 seconds on `test/form.html` and kept the missed questions. Entries survived the
   install and a restart in all four browser profiles.
+- 2026-12-27, double press: installed, and present in all four browser profiles after a restart. The
+  double press itself was checked in Chromium only.
 
 ## Known broken
 
 ## Next Up
 
-- Next install: picks up the double-press fix (a quick double press counted missed questions twice).
 - Confirm the embedded-form fix and one entry click from the real toolbar.
 - See `TASKS.md`.
 
