@@ -322,7 +322,13 @@ globalThis.fillAnything ??= (() => {
     if (!choice && canType) {
       setValue(el, value);
       el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
-      choice = await until(match, 2000);
+      // Some sites look choices up and leave the list closed when they arrive (Greenhouse's
+      // Location does). The down arrow opens it, and is only pressed while nothing is showing.
+      for (let tries = 0; !choice && tries < 4; tries++) {
+        choice = await until(match, 700);
+        if (!choice && !choices().length) pressDown(el);
+      }
+      if (!choice) choice = await until(match, 500);
     }
     if (choice) {
       press(choice);

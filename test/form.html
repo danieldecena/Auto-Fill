@@ -42,11 +42,14 @@
   <p><label><input type="checkbox" data-expect="on"> Open to remote work</label></p>
   <p id="shadow"></p>
   <!-- Lists the site draws itself. data-list: choices, data-opens: which part of a click opens it,
-       data-late: the choices only arrive after typing. -->
+       data-late: the choices only arrive after typing. data-closed: they arrive but stay hidden
+       until the down arrow is pressed, like Greenhouse's Location. -->
   <div class="list" data-label="Country" data-opens="mouseup" data-expect="United States+1"
     data-list="Afghanistan+93|United States Minor Outlying Islands+1|United States+1"></div>
   <div class="list" data-label="Are you legally authorized to work in the United States?" data-opens="mousedown" data-expect="Yes" data-list="Yes|No"></div>
   <div class="list" data-label="Location (City)" data-opens="keydown" data-late data-expect="Seattle, Washington, United States"
+    data-list="Seattle, Washington, United States|Tacoma, Washington, United States"></div>
+  <div class="list" data-label="Current location" data-opens="mouseup" data-late data-closed data-expect="Seattle, Washington, United States"
     data-list="Seattle, Washington, United States|Tacoma, Washington, United States"></div>
   <div><label for="missing">Location</label><div><input placeholder="Start typing..." data-expect="Seattle"></div></div>
   <p><span id="bl">State</span> <button type="button" class="opener" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="bl"
@@ -132,11 +135,17 @@
     const all = box.dataset.list.split("|");
     const show = (choices) => { hideList(input); showList(input, box, choices, (text) => { box.querySelector(".shown").textContent = text; input.value = ""; hideList(input); }); };
     if (!("late" in box.dataset)) input.addEventListener(box.dataset.opens, () => show(all));
+    let found = [];
     input.addEventListener("input", () => {
       hideList(input);
+      found = [];
       const typed = input.value.toLowerCase();
-      if (typed) setTimeout(() => show(all.filter((t) => t.toLowerCase().includes(typed))), "late" in box.dataset ? 600 : 0);
+      if (typed) setTimeout(() => {
+        found = all.filter((t) => t.toLowerCase().includes(typed));
+        if (!("closed" in box.dataset)) show(found);
+      }, "late" in box.dataset ? 600 : 0);
     });
+    if ("closed" in box.dataset) input.addEventListener("keydown", (e) => { if (e.key === "ArrowDown" && found.length) show(found); });
     input.addEventListener("focusout", () => hideList(input));
   });
   document.querySelectorAll(".opener").forEach((button) => button.addEventListener("click", () => {

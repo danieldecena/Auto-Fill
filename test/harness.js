@@ -166,8 +166,8 @@ async function run() {
   const listInput = (i) => lists[i].querySelector("input");
   await clickInto(listInput(0), "City");
   check("a list that already has a choice is left alone", [held(lists[0]), status(popup)], ["United States+1", "That field already has something in it."]);
-  await clickInto(listInput(3), "City");
-  check("a value the list does not offer stays typed for you to pick", [held(lists[3]), status(popup)], ["Seattle", "Typed it in. Pick a choice from the list."]);
+  await clickInto(listInput(4), "City");
+  check("a value the list does not offer stays typed for you to pick", [held(lists[4]), status(popup)], ["Seattle", "Typed it in. Pick a choice from the list."]);
   const inner = page.getElementById("inner");
   inner.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
   const innerInput = inner.contentDocument.querySelector("input");
