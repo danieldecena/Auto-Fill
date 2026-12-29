@@ -11,6 +11,7 @@
   body { font: 14px/1.5 -apple-system, sans-serif; max-width: 640px; margin: 24px auto; padding: 0 16px; }
   form > p, form > div, fieldset { margin: 0 0 12px; }
   [contenteditable] { border: 1px solid #999; padding: 6px; min-height: 20px; }
+  .yesno .on { background: #06c; color: #fff; }
   .offscreen { position: absolute; left: -9999px; }
 </style>
 </head>
@@ -41,6 +42,10 @@
     <li><input type="radio" name="visa" id="v2" data-expect="on"><label for="v2">No</label></li></ul></div>
   <p><label><input type="checkbox" data-expect="on"> Open to remote work</label></p>
   <p id="shadow"></p>
+  <!-- Yes and No drawn as plain buttons. The chosen one only changes color. -->
+  <div><p>Are you authorized to work in this country?</p><div class="yesno" data-expect="Yes"><button type="button">Yes</button><button type="button"><span>No</span></button></div></div>
+  <div><div class="yesno" data-expect=""><button type="button">Yes</button><button type="button">No</button></div></div>
+  <div><label for="ashby">Will you need sponsorship?</label><div class="yesno" data-expect="No"><input type="checkbox" id="ashby" class="offscreen" data-expect="off"><button type="button">Yes</button><button type="button">No</button></div></div>
   <!-- Lists the site draws itself. data-list: choices, data-opens: which part of a click opens it,
        data-late: the choices only arrive after typing. data-closed: they arrive but stay hidden
        until the down arrow is pressed, like Greenhouse's Location. -->
@@ -62,6 +67,9 @@
     <label><input type="radio" name="auth2" value="Yes" data-expect="off"> Yes</label>
     <label><input type="radio" name="auth2" value="No" checked data-expect="on"> No</label></fieldset>
 
+  <div><label for="hidden-tick">Are you authorized to work in Mexico?</label><div class="yesno" data-expect="Yes"><input type="checkbox" id="hidden-tick" class="offscreen" data-expect="off"><button type="button">Yes</button><button type="button">No</button></div></div>
+  <div><p>Are you authorized to work in Canada?</p><div class="yesno" data-expect="No"><button type="button">Yes</button><button type="button" class="on">No</button></div></div>
+
   <h2>Not sure, so left blank</h2>
   <p><label>City, State <input id="unsure" data-expect=""></label></p>
   <p><label>Middle name <input data-expect=""></label></p>
@@ -69,6 +77,9 @@
   <p><label>Address line 2 <input data-expect=""></label></p>
   <p><label>ZIP <input maxlength="3" data-expect=""></label></p>
   <div class="list" data-label="State" data-opens="mouseup" data-expect="" data-list="Alberta|Ontario"></div>
+  <div><p>Do you like working in the evening?</p><div class="yesno" data-expect=""><button type="button">Yes</button><button type="button">No</button></div></div>
+  <div><p>Are you authorized to work here, or will you be?</p><div class="yesno" data-expect=""><button type="button">Yes</button><button type="button">No</button><button type="button">Not sure</button></div></div>
+  <div><p>Are you authorized to work? These buttons submit the form.</p><div class="yesno" data-expect=""><button>Yes</button><button>No</button></div></div>
   <p><label>City <input role="combobox" aria-autocomplete="list" data-expect=""></label></p>
   <p><label><input type="checkbox" data-expect="off"> I agree to the terms</label></p>
   <p><label>Country <select data-expect="mx"><option value="mx">Mexico</option><option value="us">United States</option></select></label></p>
@@ -103,7 +114,13 @@
   const bump = (id) => (e) => { e.preventDefault(); document.getElementById(id).textContent++; };
   const form = document.getElementById("form");
   form.addEventListener("submit", bump("submits"));
-  document.querySelectorAll("button:not(.opener), a").forEach((el) => el.addEventListener("click", bump("clicks")));
+  document.querySelectorAll("button:not(.opener, .yesno button), a").forEach((el) => el.addEventListener("click", bump("clicks")));
+  // Clicking the chosen button again clears it, as on some sites.
+  document.querySelectorAll(".yesno button").forEach((button) => button.addEventListener("click", () => {
+    const on = button.classList.contains("on");
+    button.parentElement.querySelectorAll("button").forEach((b) => b.classList.remove("on"));
+    button.classList.toggle("on", !on);
+  }));
   // Some sites submit as soon as a choice changes.
   form.auth[0].addEventListener("change", () => form.requestSubmit());
 

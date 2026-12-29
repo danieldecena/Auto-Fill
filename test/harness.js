@@ -64,6 +64,7 @@ function inputsIn(root) {
 }
 function held(el) {
   if (el.matches(".list")) return el.querySelector(".shown").textContent.replace("Select...", "") + el.querySelector("input").value;
+  if (el.matches(".yesno")) return el.querySelector(".on")?.textContent ?? "";
   if (el.matches(".opener")) return el.textContent;
   if (el.type === "radio" || el.type === "checkbox") return el.checked ? "on" : "off";
   return el.isContentEditable ? el.textContent : el.value;
@@ -112,7 +113,7 @@ async function run() {
   window.fillStatus = status(popup);
   for (const doc of formDocuments()) {
     for (const el of inputsIn(doc)) {
-      const name = el.dataset.label || el.closest("label")?.textContent.trim().slice(0, 40) || el.outerHTML.slice(0, 70);
+      const name = el.dataset.label || (el.matches(".yesno") && `buttons: ${el.parentElement.textContent.trim().slice(0, 60)}`) || el.closest("label")?.textContent.trim().slice(0, 40) || el.outerHTML.slice(0, 70);
       check(`${name}`, held(el), el.dataset.expect);
     }
   }
@@ -121,9 +122,9 @@ async function run() {
 
   const missed = () => (store.missed || []).map((m) => m.question);
   check("unanswered questions are kept", missed(),
-    ["City, State", "Middle name", "How did you hear about our website?", "Address line 2"]);
+    ["City, State", "Middle name", "How did you hear about our website?", "Address line 2", "Do you like working in the evening?"]);
 
-  check("a double press counts each question once", store.missed.map((m) => m.count), [1, 1, 1, 1]);
+  check("a double press counts each question once", store.missed.map((m) => m.count), [1, 1, 1, 1, 1]);
 
   popup.getElementById("fill").click();
   await finished(popup);

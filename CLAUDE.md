@@ -24,6 +24,8 @@ zsh scripts/install-app.sh      # build, sign, copy to ~/Applications, register 
 
 - Never fill passwords, cards, SSNs, verification codes, or hidden, disabled or read-only fields,
   from either button. Never submit, never click a button or link. Never replace existing text.
+  One exception, Fill page only: a question answered by exactly two plain buttons, Yes and No, that
+  cannot submit and look alike (any difference counts as already answered). See `pairOf`.
   A change to these needs a case in `test/matcher.test.js` or `test/form.html`.
 - When unsure, leave the field blank. Starter-entry words (`COMMON` in `matcher.js`) are held to
   stricter rules than keywords the user adds; a new starter keyword needs its words added there.

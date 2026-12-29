@@ -9,3 +9,4 @@
 - [x] Check entries survive quitting and reopening Safari
 - [x] Install the blocked-frame fix and check it in Safari
 - [ ] Install the double-press fix
+- [ ] Install Yes/No button support and check it on a live job form

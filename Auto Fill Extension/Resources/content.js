@@ -25,6 +25,7 @@ globalThis.fillAnything ??= (() => {
 
   function kindOf(el) {
     if (el.matches(OWN_LIST)) return "list";
+    if (el.localName === "button") return pairOf(el) ? "yesno" : null;
     if (el.localName === "textarea") return "text";
     if (el.localName === "select") return el.multiple ? null : "select";
     if (el.localName === "input") {
@@ -32,6 +33,25 @@ globalThis.fillAnything ??= (() => {
       return el.type === "radio" || el.type === "checkbox" ? el.type : null;
     }
     return el.isContentEditable && !el.parentElement?.isContentEditable ? "editable" : null;
+  }
+
+  const wordOn = (button) => button.textContent.trim().toLowerCase();
+  const isYesOrNo = (el) => el.localName === "button" && /^(yes|no)$/.test(wordOn(el));
+
+  // A question answered with two plain buttons, Yes and No: { box, buttons }, or null. These are the
+  // only buttons ever clicked, so anything else beside them, or a button that submits, rules them out.
+  function pairOf(button) {
+    if (!isYesOrNo(button)) return null;
+    let box = button.parentElement;
+    for (let level = 0; level < 3 && box && !box.matches("form, fieldset, body"); level++, box = box.parentElement) {
+      const buttons = [...box.querySelectorAll('button, a, [role="button"]')];
+      if (buttons.length === 1) continue;
+      const safe = buttons.length === 2 && buttons.every((b) => isYesOrNo(b) && !(b.form && b.type !== "button")) &&
+        wordOn(buttons[0]) !== wordOn(buttons[1]) &&
+        !box.querySelector('input:not([type="hidden"], [type="checkbox"]), select, textarea, [contenteditable]');
+      return safe ? { box, buttons } : null;
+    }
+    return null;
   }
 
   // The document inside an embedded frame without an address, if this page may look into it.
@@ -81,7 +101,8 @@ globalThis.fillAnything ??= (() => {
   const labelOf = (el) => [...(el.labels || [])].map(textOf).join(" ").trim() || labelledBy(el);
 
   const hasControl = (node) => node.nodeType === Node.ELEMENT_NODE &&
-    (node.matches("input, select, textarea") || node.querySelector("input, select, textarea"));
+    (node.matches("input, select, textarea") || node.querySelector("input, select, textarea") ||
+      [node, ...node.querySelectorAll("button")].some(isYesOrNo));
 
   // The closest text before the field, stopping at the previous field.
   function textBefore(el) {
@@ -153,6 +174,15 @@ globalThis.fillAnything ??= (() => {
     return { type: "radio", label: boxText || textBefore(group[0]), name: group[0].name, context: boxText ? "" : sectionOf(group[0]) };
   }
 
+  function describePair({ box }) {
+    const first = box.querySelector("input, button");
+    const group = box.closest('[role="radiogroup"], [role="group"], fieldset');
+    const onlyThis = group && [...group.querySelectorAll("button, input, select, textarea")].every((el) => box.contains(el));
+    const groupText = onlyThis &&
+      (labelledBy(group) || group.getAttribute("aria-label") || textOf(group.querySelector("legend") || document.createElement("i")));
+    return { type: "radio", label: groupText || (first.localName === "input" && labelOf(first)) || textBefore(first), context: groupText ? "" : sectionOf(box) };
+  }
+
   // --- Is it empty? ---
 
   const editableText = (el) => el.textContent.replace(/[\u200b\ufeff\s]+/g, "");
@@ -176,7 +206,23 @@ globalThis.fillAnything ??= (() => {
     return "";
   }
 
+  // Sites mark the chosen button in their own ways, but it always looks or reads differently from the
+  // other. Clicking a chosen button can clear it, so any difference counts as already answered.
+  function lookOf(button) {
+    const style = getComputedStyle(button);
+    return JSON.stringify([
+      ...["aria-pressed", "aria-checked", "aria-selected", "data-state"].map((name) => button.getAttribute(name)),
+      ...["color", "backgroundColor", "backgroundImage", "borderTopColor", "borderTopWidth", "boxShadow", "fontWeight", "opacity"]
+        .map((name) => style[name]),
+      button.querySelectorAll("svg, img").length
+    ]);
+  }
+
   function isEmpty(el, kind) {
+    if (kind === "yesno") {
+      const [a, b] = pairOf(el).buttons;
+      return lookOf(a) === lookOf(b);
+    }
     if (kind === "text") return el.value === "";
     if (kind === "select") return isPlaceholderChosen(el);
     if (kind === "list") return UNCHOSEN.test(shownIn(el));
@@ -222,6 +268,14 @@ globalThis.fillAnything ??= (() => {
     if (index < 0) return false;
     choices[index].click();
     return choices[index].checked;
+  }
+
+  async function setPair(el, value) {
+    const { buttons } = pairOf(el);
+    const index = matchOption(value, buttons.map((b) => ({ text: wordOn(b), value: "" })));
+    if (index < 0 || !buttons.every((b) => isReachable(b) && !isLocked(b))) return false;
+    buttons[index].click();
+    return until(() => el.isConnected && pairOf(el) && !isEmpty(el, "yesno"), 500);
   }
 
   function setCheckbox(el, value) {
@@ -349,6 +403,7 @@ globalThis.fillAnything ??= (() => {
     if (kind === "text") return setText(el, value);
     if (kind === "select") return setSelect(el, value);
     if (kind === "radio") return setRadio(groupOf(el), value);
+    if (kind === "yesno") return setPair(el, value);
     if (kind === "checkbox") return setCheckbox(el, value);
     return setEditable(el, value);
   }
@@ -374,18 +429,22 @@ globalThis.fillAnything ??= (() => {
     if (embedded || innerWidth < 3 || innerHeight < 3) return count;
     const done = new Set();
     const fields = allFields(document);
+    // Some sites keep a hidden checkbox behind the two buttons. The buttons set it.
+    fields.filter((el) => kindOf(el) === "yesno").forEach((el) =>
+      pairOf(el).box.querySelectorAll("input").forEach((input) => done.add(input)));
     return withoutSubmitting(fields, async () => {
       for (const el of fields) {
         const kind = kindOf(el);
         if (!kind || !el.isConnected || done.has(el) || isLocked(el) || !isReachable(el)) continue;
         if (kind === "radio") groupOf(el).forEach((r) => done.add(r));
-        const field = kind === "radio" ? describeGroup(groupOf(el)) : describe(el);
+        if (kind === "yesno") pairOf(el).buttons.forEach((b) => done.add(b));
+        const field = kind === "radio" ? describeGroup(groupOf(el)) : kind === "yesno" ? describePair(pairOf(el)) : describe(el);
         if (isForbidden(field)) continue;
 
         const entry = matchField(field, entries);
         if (!isEmpty(el, kind)) {
           if (entry) count.already++;
-        } else if (entry && (kind === "list" ? (await pickFromList(el, entry.value)) === "ok" : put(el, kind, entry.value))) {
+        } else if (entry && (kind === "list" ? (await pickFromList(el, entry.value)) === "ok" : await put(el, kind, entry.value))) {
           count.filled++;
         } else if (kind !== "checkbox") {
           count.left++;
@@ -434,7 +493,7 @@ globalThis.fillAnything ??= (() => {
     let el = event.composedPath()[0];
     if (filling || el.nodeType !== Node.ELEMENT_NODE) return;
     while (!kindOf(el) && el.isContentEditable) el = el.parentElement;
-    if (!kindOf(el)) return;
+    if (!kindOf(el) || kindOf(el) === "yesno") return;
     last = el;
     lastAt = Date.now();
   }
