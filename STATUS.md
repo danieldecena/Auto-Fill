@@ -18,11 +18,15 @@
   finished in 9 seconds on `test/form.html` and kept the missed questions. Entries survived the
   install and a restart in all four browser profiles.
 
+- 2026-12-29, Yes/No buttons: 24 of 24 matching tests and 94 of 94 harness checks in Chromium. Not
+  yet installed, or tried in Safari or on a live job form.
+
 ## Known broken
 
 ## Next Up
 
 - Next install: picks up the double-press fix (a quick double press counted missed questions twice).
+- Same install: Yes/No buttons. Check them on a live job form.
 - Confirm the embedded-form fix and one entry click from the real toolbar.
 - See `TASKS.md`.
 
@@ -49,3 +53,10 @@
   "Years of experience" must not answer "Years of experience with SQL".
 - Decided: picks in long text boxes, search boxes and fields that already hold text teach nothing.
 - Decided: Fill page lists questions it had no entry for on the settings page, wording only.
+
+### 2026-12-29
+
+- Decided: Fill page may click a Yes/No pair of plain buttons, because many job forms use them and
+  Daniel asked for it. Exactly two buttons, never one that submits, never when the two look
+  different, since clicking a chosen button can clear it. A site that styles Yes and No differently
+  from the start is therefore left blank.
